@@ -1,13 +1,26 @@
+/// Widget ilustrasi Pohon Kehidupan interaktif pada halaman Beranda.
+library;
+
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_colors.dart';
 
+/// Menampilkan perkembangan Pohon Kehidupan berdasarkan [streakDays]
+/// serta status check-in suasana hati hari ini ([hasCheckedInToday]).
 class TreeOfLifeWidget extends StatelessWidget {
+  /// Jumlah hari *streak* aktif pengguna.
   final int streakDays;
+
+  /// Menandakan apakah pengguna sudah mengisi check-in mood hari ini.
+  final bool hasCheckedInToday;
+
+  /// Aksi saat lingkaran pohon diketuk.
   final VoidCallback onTap;
 
   const TreeOfLifeWidget({
     super.key,
     required this.streakDays,
+    this.hasCheckedInToday = false,
     required this.onTap,
   });
 
@@ -91,8 +104,11 @@ class TreeOfLifeWidget extends StatelessWidget {
                           ],
                         ),
                         Text(
-                          'Ketuk untuk Check-In',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          hasCheckedInToday
+                              ? 'Lihat Riwayat Hari Ini'
+                              : 'Ketuk untuk Check-In',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
                                 color: AppColors.pureWhite,
                                 fontSize: 11,
                               ),

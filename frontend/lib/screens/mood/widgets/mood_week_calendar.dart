@@ -1,9 +1,17 @@
+/// Strip kalender 5 hari untuk menelusuri riwayat mood harian.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 
+/// Kalender gulir harian pada [MoodHistoryScreen] yang membatasi pemilihan
+/// hanya pada hari ini dan tanggal-tanggal sebelumnya.
 class MoodWeekCalendar extends StatelessWidget {
+  /// Tanggal yang sedang dipilih pengguna.
   final DateTime selectedDate;
+
+  /// Callback saat pengguna memilih tanggal yang valid (hari ini atau lampau).
   final ValueChanged<DateTime> onDateSelected;
 
   const MoodWeekCalendar({
@@ -22,32 +30,49 @@ class MoodWeekCalendar extends StatelessWidget {
     'Sun',
   ];
 
+  DateTime _normalize(DateTime date) {
+    final local = date.toLocal();
+    return DateTime(local.year, local.month, local.day);
+  }
+
   bool _isSameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
+    final normA = _normalize(a);
+    final normB = _normalize(b);
+    return normA.year == normB.year &&
+        normA.month == normB.month &&
+        normA.day == normB.day;
   }
 
   @override
   Widget build(BuildContext context) {
+    final today = _normalize(DateTime.now());
+    final normalizedSelected = _normalize(selectedDate);
+    final canGoNext = normalizedSelected.isBefore(today);
+
     final days = List.generate(
       5,
-      (i) => selectedDate.add(Duration(days: i - 2)),
+      (i) => normalizedSelected.add(Duration(days: i - 2)),
     );
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         IconButton(
+          tooltip: 'Hari Sebelumnya',
           icon: Icon(
             Icons.chevron_left_rounded,
-            color: AppColors.forestGreen.withValues(alpha: 0.45),
+            color: AppColors.forestGreen.withValues(alpha: 0.65),
           ),
-          onPressed: () =>
-              onDateSelected(selectedDate.subtract(const Duration(days: 1))),
+          onPressed: () => onDateSelected(
+            normalizedSelected.subtract(const Duration(days: 1)),
+          ),
         ),
         ...days.map((day) {
-          final isSelected = _isSameDay(day, selectedDate);
+          final isFuture = day.isAfter(today);
+          final isSelected = _isSameDay(day, normalizedSelected);
+
           return GestureDetector(
-            onTap: () => onDateSelected(day),
+            onTap: isFuture ? null : () => onDateSelected(day),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               width: 52,
@@ -67,8 +92,10 @@ class MoodWeekCalendar extends StatelessWidget {
                           ? FontWeight.w600
                           : FontWeight.w400,
                       color: isSelected
-                          ? const Color(0xFF1E1E1E)
-                          : const Color(0xFF9E9E9E),
+                          ? AppColors.bodyText
+                          : isFuture
+                          ? const Color(0xFFBDBDBD).withValues(alpha: 0.55)
+                          : const Color(0xFF8E8E8E),
                     ),
                   ),
                   const SizedBox(height: 1),
@@ -80,8 +107,10 @@ class MoodWeekCalendar extends StatelessWidget {
                           ? FontWeight.w700
                           : FontWeight.w500,
                       color: isSelected
-                          ? const Color(0xFF1E1E1E)
-                          : const Color(0xFF9E9E9E),
+                          ? AppColors.bodyText
+                          : isFuture
+                          ? const Color(0xFFBDBDBD).withValues(alpha: 0.55)
+                          : const Color(0xFF8E8E8E),
                     ),
                   ),
                 ],
@@ -90,12 +119,18 @@ class MoodWeekCalendar extends StatelessWidget {
           );
         }),
         IconButton(
+          tooltip: 'Hari Berikutnya',
           icon: Icon(
             Icons.chevron_right_rounded,
-            color: AppColors.forestGreen.withValues(alpha: 0.45),
+            color: canGoNext
+                ? AppColors.forestGreen.withValues(alpha: 0.65)
+                : AppColors.forestGreen.withValues(alpha: 0.2),
           ),
-          onPressed: () =>
-              onDateSelected(selectedDate.add(const Duration(days: 1))),
+          onPressed: canGoNext
+              ? () => onDateSelected(
+                  normalizedSelected.add(const Duration(days: 1)),
+                )
+              : null,
         ),
       ],
     );

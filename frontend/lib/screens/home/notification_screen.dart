@@ -200,7 +200,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     ),
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(24, 6, 24, 24),
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      6,
+                      24,
+                      24 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     itemCount: filtered.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {

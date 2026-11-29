@@ -103,19 +103,19 @@ class Diary {
   /// Label bulan dan tahun ringkas untuk chip filter arsip (contoh: `'Okt 2026'`).
   String get formattedShortMonthYear {
     final local = createdAt.toLocal();
-    return '${_shortMonths[local.month - 1]}${local.year}';
+    return '${_shortMonths[local.month - 1]} ${local.year}';
   }
 
   /// Label bulan dan tahun lengkap (contoh: `'November 2026'`).
   String get formattedFullMonthYear {
     final local = createdAt.toLocal();
-    return '${_fullMonths[local.month - 1]}${local.year}';
+    return '${_fullMonths[local.month - 1]} ${local.year}';
   }
 
   /// Label bulan dan tahun berjalan berdasarkan waktu lokal saat ini.
   static String get currentMonthYearLabel {
     final now = DateTime.now();
-    return '${_fullMonths[now.month - 1]}${now.year}';
+    return '${_fullMonths[now.month - 1]} ${now.year}';
   }
 
   /// Tanggal pembuatan halaman dalam format ringkas Indonesia (contoh: `'21 Okt 2026'`).

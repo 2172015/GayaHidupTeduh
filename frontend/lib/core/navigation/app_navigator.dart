@@ -3,6 +3,7 @@ import 'package:gaya_hidup_teduh/screens/booking/book_session_date_screen.dart';
 import 'package:gaya_hidup_teduh/screens/counseling/counseling_screen.dart';
 import 'package:gaya_hidup_teduh/screens/profile/profile_screen.dart';
 import 'package:gaya_hidup_teduh/services/counseling_service.dart';
+import 'package:gaya_hidup_teduh/services/mood_service.dart';
 
 import '../../models/mood_record.dart';
 import '../../screens/auth/login_screen.dart';
@@ -76,18 +77,16 @@ class AppNavigator {
     );
   }
 
-  /// Navigasi Fitur Mood Tracker & Riwayat Mood
+  /// Membuka layar pengisian check-in suasana hati harian ([MoodTrackerScreen]).
   static Future<MoodRecord?> toMoodTracker(
     BuildContext context, {
-    MoodRecord? initialRecord,
+    MoodService? moodService,
   }) {
     return Navigator.push<MoodRecord>(
       context,
       MaterialPageRoute<MoodRecord>(
-        builder: (_) => MoodTrackerScreen(
-          userId: _currentUserId,
-          initialRecord: initialRecord,
-        ),
+        builder: (_) =>
+            MoodTrackerScreen(userId: _currentUserId, moodService: moodService),
       ),
     );
   }

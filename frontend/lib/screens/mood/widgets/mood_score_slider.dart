@@ -1,10 +1,19 @@
+/// Slider pemilihan skor intensitas emosi pada rentang 1–10.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 
+/// Komponen slider kustom dengan thumb melingkar bernomor (`1–10`).
 class MoodScoreSlider extends StatelessWidget {
+  /// Nilai skor terpilih saat ini (`1–10`).
   final int value;
+
+  /// Label nama dimensi emosi di bagian bawah slider.
   final String emotionLabel;
+
+  /// Callback saat pengguna menggeser nilai skor.
   final ValueChanged<int> onChanged;
 
   const MoodScoreSlider({
@@ -16,6 +25,8 @@ class MoodScoreSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final clampedValue = value.clamp(1, 10);
+
     return Column(
       children: [
         SliderTheme(
@@ -27,15 +38,15 @@ class MoodScoreSlider extends StatelessWidget {
             tickMarkShape: SliderTickMarkShape.noTickMark,
             thumbShape: _NumberedCircleThumbShape(
               thumbRadius: 23,
-              value: value,
+              value: clampedValue,
             ),
           ),
           child: Slider(
-            value: value.toDouble(),
-            min: 0,
+            value: clampedValue.toDouble(),
+            min: 1,
             max: 10,
-            divisions: 10,
-            onChanged: (raw) => onChanged(raw.round()),
+            divisions: 9,
+            onChanged: (raw) => onChanged(raw.round().clamp(1, 10)),
           ),
         ),
         Padding(
@@ -45,7 +56,7 @@ class MoodScoreSlider extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                '0',
+                '1',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w600,

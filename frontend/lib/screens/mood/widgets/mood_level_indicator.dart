@@ -1,16 +1,22 @@
+/// Indikator 5 tingkat keseimbangan suasana hati secara real-time saat check-in.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/mood_level.dart';
 
+/// Menampilkan 5 pil ekspresi ([MoodLevel]) dan skor rata-rata keseimbangan `1–10`.
 class MoodLevelIndicator extends StatelessWidget {
+  /// Skor rata-rata keseimbangan seluruh dimensi (`1.0–10.0`).
   final double averageScore;
 
   const MoodLevelIndicator({super.key, required this.averageScore});
 
   @override
   Widget build(BuildContext context) {
-    final activeLevel = MoodLevel.fromScore(averageScore.round());
+    final clampedAvg = averageScore.clamp(1.0, 10.0);
+    final activeLevel = MoodLevel.fromScore(clampedAvg.round());
 
     return Column(
       children: [
@@ -19,7 +25,7 @@ class MoodLevelIndicator extends StatelessWidget {
             final isSelected = level == activeLevel;
             final fgColor = (isSelected && level.useLightForeground)
                 ? AppColors.pureWhite
-                : const Color(0xFF1E1E1E);
+                : AppColors.bodyText;
 
             return Expanded(
               child: Padding(
@@ -82,7 +88,7 @@ class MoodLevelIndicator extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          'Rata-rata Keseimbangan: ${averageScore.toStringAsFixed(1)} / 10',
+          'Rata-rata Keseimbangan: ${clampedAvg.toStringAsFixed(1)} / 10',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,

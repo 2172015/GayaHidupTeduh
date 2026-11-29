@@ -21,10 +21,19 @@ import 'widgets/feature_card.dart';
 import 'widgets/notification_card.dart';
 import 'widgets/tree_of_life_widget.dart';
 
+/// Layar utama (tab pertama) yang menampilkan ringkasan streak Pohon Kehidupan,
+/// banner notifikasi belum dibaca, serta akses cepat ke fitur utama.
 class HomeScreen extends StatefulWidget {
+  /// Nama lengkap pengguna aktif yang ditampilkan pada sapaan header.
   final String fullname;
+
+  /// Layanan data suasana hati dan streak Pohon Kehidupan.
   final MoodService? moodService;
+
+  /// Layanan data notifikasi pengguna.
   final NotificationService? notificationService;
+
+  /// Layanan data profil pengguna.
   final ProfileService? profileService;
 
   const HomeScreen({
@@ -45,7 +54,8 @@ class _HomeScreenState extends State<HomeScreen> {
   late final ProfileService _profileService;
   final MailboxService _mailboxService = MockMailboxService();
 
-  int _streakDays = 30;
+  int _streakDays = 0;
+  bool _hasCheckedInToday = false;
   String _avatarAsset = 'assets/images/profilepicture/male_1.jpg';
   List<AppNotification> _unreadNotifications = [];
 
@@ -63,14 +73,32 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _refreshHomeData() async {
     final userId = AppNavigator.currentUserId;
     final streak = await _moodService.getCurrentStreak(userId);
+    final checkedInToday = await _moodService.hasCheckedInToday(userId);
     final unread = await _notificationService.getUnreadNotifications(userId);
     final profile = await _profileService.getProfile(userId);
     if (!mounted) return;
     setState(() {
       _streakDays = streak;
+      _hasCheckedInToday = checkedInToday;
       _unreadNotifications = unread;
       _avatarAsset = profile.avatarAsset;
     });
+  }
+
+  Future<void> _handleTreeTap() async {
+    if (_hasCheckedInToday) {
+      await AppNavigator.toMoodHistory(context);
+      await _refreshHomeData();
+      return;
+    }
+
+    final savedRecord = await AppNavigator.toMoodTracker(
+      context,
+      moodService: _moodService,
+    );
+    if (savedRecord != null) {
+      await _refreshHomeData();
+    }
   }
 
   Future<void> _openNotificationScreen() async {
@@ -134,13 +162,6 @@ class _HomeScreenState extends State<HomeScreen> {
     await _refreshHomeData();
   }
 
-  Future<void> _openMoodCheckIn() async {
-    final savedRecord = await AppNavigator.toMoodTracker(context);
-    if (savedRecord != null) {
-      await _refreshHomeData();
-    }
-  }
-
   Future<void> _openMoodHistory() async {
     await AppNavigator.toMoodHistory(context);
     await _refreshHomeData();
@@ -182,7 +203,11 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 20),
             ],
 
-            TreeOfLifeWidget(streakDays: _streakDays, onTap: _openMoodCheckIn),
+            TreeOfLifeWidget(
+              streakDays: _streakDays,
+              hasCheckedInToday: _hasCheckedInToday,
+              onTap: _handleTreeTap,
+            ),
             const SizedBox(height: 18),
 
             ElevatedButton(

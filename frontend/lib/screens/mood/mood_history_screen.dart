@@ -1,14 +1,25 @@
+/// Halaman riwayat suasana hati harian dan progres streak Pohon Kehidupan.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/mood_record.dart';
 import '../../services/mood_service.dart';
-import 'mood_tracker_screen.dart';
+import '../../widgets/cards/default_card.dart';
+import '../../widgets/common/teduh_scaffold.dart';
+import 'widgets/mood_analysis_card.dart';
 import 'widgets/mood_emotion_breakdown_card.dart';
+import 'widgets/mood_streak_card.dart';
 import 'widgets/mood_week_calendar.dart';
 
+/// Layar riwayat check-in mood harian yang dapat ditelusuri per tanggal
+/// (hari ini dan hari-hari sebelumnya) beserta analisis tiap dimensinya.
 class MoodHistoryScreen extends StatefulWidget {
+  /// ID pengguna aktif.
   final String userId;
+
+  /// Layanan data mood.
   final MoodService? moodService;
 
   const MoodHistoryScreen({
@@ -26,7 +37,7 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
 
   DateTime _selectedDate = DateTime.now();
   MoodRecord? _currentRecord;
-  int _streakDays = 30;
+  int _streakDays = 0;
   bool _isLoading = true;
 
   @override
@@ -51,154 +62,67 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
     });
   }
 
-  String get _streakStageTitle {
-    if (_streakDays < 7) return 'Tahap 1: Tunas Harapan';
-    if (_streakDays < 14) return 'Tahap 2: Pohon Muda';
-    if (_streakDays < 21) return 'Tahap 3: Pohon Rindang';
-    return 'Tahap 4: Pohon Bercahaya';
-  }
-
-  double get _streakProgress {
-    const target = 35.0;
-    return (_streakDays / target).clamp(0.0, 1.0);
-  }
-
-  Future<void> _openCheckInOrEdit() async {
-    final saved = await Navigator.push<MoodRecord>(
-      context,
-      MaterialPageRoute<MoodRecord>(
-        builder: (_) => MoodTrackerScreen(
-          userId: widget.userId,
-          targetDate: _selectedDate,
-          initialRecord: _currentRecord,
-          moodService: _moodService,
-        ),
-      ),
-    );
-
-    if (saved != null) {
-      _loadData();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: [0.0, 0.48, 1.0],
-            colors: [AppColors.offWhite, AppColors.offWhite, Color(0xFF9AB08A)],
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    return TeduhScaffold(
+      title: 'Riwayat Mood',
+      body: Column(
+        children: [
+          // Strip Kalender Harian (Hari Ini & Lampau)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: MoodWeekCalendar(
+              selectedDate: _selectedDate,
+              onDateSelected: (newDate) {
+                setState(() => _selectedDate = newDate);
+                _loadData();
+              },
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Top Bar
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 24, 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        color: AppColors.forestGreen,
-                        size: 20,
-                      ),
-                      onPressed: () => Navigator.pop(context),
+          const SizedBox(height: 12),
+
+          // Konten Riwayat & Analisis
+          Expanded(
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: AppColors.forestGreen,
                     ),
-                    const Expanded(
-                      child: Text(
-                        'Riwayat Mood',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.forestGreen,
-                        ),
-                      ),
+                  )
+                : SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(24, 4, 24, 24 + bottomInset),
+                    child: Column(
+                      children: [
+                        if (_currentRecord != null) ...[
+                          MoodAnalysisCard(record: _currentRecord!),
+                          const SizedBox(height: 16),
+                          MoodEmotionBreakdownCard(record: _currentRecord!),
+                        ] else ...[
+                          _buildEmptyDayCard(),
+                        ],
+                        const SizedBox(height: 16),
+                        MoodStreakCard(streakDays: _streakDays),
+                      ],
                     ),
-                    const SizedBox(width: 28),
-                  ],
-                ),
-              ),
-
-              // Strip Kalender Mingguan
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: MoodWeekCalendar(
-                  selectedDate: _selectedDate,
-                  onDateSelected: (newDate) {
-                    setState(() => _selectedDate = newDate);
-                    _loadData();
-                  },
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Konten Riwayat
-              Expanded(
-                child: _isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.forestGreen,
-                        ),
-                      )
-                    : SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-                        child: Column(
-                          children: [
-                            _buildDominantCard(),
-                            const SizedBox(height: 16),
-                            if (_currentRecord != null) ...[
-                              MoodEmotionBreakdownCard(record: _currentRecord!),
-                              const SizedBox(height: 16),
-                            ],
-                            _buildStreakCard(),
-                          ],
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDominantCard() {
-    final record = _currentRecord;
-    final dominant = record?.dominantMood;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: BoxDecoration(
-        color: AppColors.offWhite,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: AppColors.forestGreen.withValues(alpha: 0.12),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+                  ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildEmptyDayCard() {
+    return DefaultCard(
+      borderRadius: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
       child: Row(
         children: [
           Image.asset(
-            dominant != null
-                ? dominant.assetPath
-                : 'assets/images/homepage/Streak4-png.png',
-            width: 105,
-            height: 115,
+            'assets/images/homepage/Streak1-png.png',
+            width: 82,
+            height: 92,
             fit: BoxFit.contain,
           ),
           const SizedBox(width: 14),
@@ -207,120 +131,29 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  record?.formattedDate ??
-                      MoodRecord(
-                        moodId: '',
-                        userId: '',
-                        date: _selectedDate,
-                        scores: const {},
-                        createdAt: _selectedDate,
-                        updatedAt: _selectedDate,
-                      ).formattedDate,
+                  MoodRecord.formatIndoDate(_selectedDate),
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFF383329),
+                    color: AppColors.mutedText,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  dominant != null
-                      ? 'Dominan: ${dominant.label}'
-                      : 'Belum ada Check-In',
-                  style: const TextStyle(
-                    fontSize: 17.5,
+                const Text(
+                  'Belum ada Check-In',
+                  style: TextStyle(
+                    fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E1E1E),
+                    color: AppColors.forestGreen,
                   ),
                 ),
-                const SizedBox(height: 10),
-                OutlinedButton(
-                  onPressed: _openCheckInOrEdit,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.forestGreen,
-                    side: const BorderSide(
-                      color: AppColors.forestGreen,
-                      width: 1.4,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 6,
-                    ),
-                    minimumSize: const Size(0, 34),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                  child: Text(
-                    record != null ? 'Edit Check-In' : 'Isi Check-In',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStreakCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-      decoration: BoxDecoration(
-        color: AppColors.sageGreen,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.water_drop_rounded,
-            size: 62,
-            color: Color(0xFF6BAEE6),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$_streakDays Hari Streak',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E1E1E),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _streakStageTitle,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF1E1E1E),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: LinearProgressIndicator(
-                    value: _streakProgress,
-                    minHeight: 10,
-                    backgroundColor: const Color(0xFF839A6C),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppColors.forestGreen,
-                    ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Tidak ada catatan suasana hati yang tersimpan pada tanggal ini.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: AppColors.bodyText,
                   ),
                 ),
               ],

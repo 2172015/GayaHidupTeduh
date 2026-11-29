@@ -1,3 +1,6 @@
+/// Halaman pengisian check-in suasana hati harian (skala 1–10).
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -6,20 +9,22 @@ import '../../models/mood_record.dart';
 import '../../services/mood_service.dart';
 import '../../widgets/common/teduh_bottom_action_bar.dart';
 import '../../widgets/common/teduh_loading_overlay.dart';
+import '../../widgets/common/teduh_scaffold.dart';
 import 'widgets/mood_level_indicator.dart';
 import 'widgets/mood_score_slider.dart';
 
+/// Layar interaktif langkah demi langkah untuk mengisi skor tiap dimensi
+/// suasana hati pada skala `1–10` (maksimal 1 kali per hari hingga pukul 23:59).
 class MoodTrackerScreen extends StatefulWidget {
+  /// ID pengguna aktif.
   final String userId;
-  final DateTime? targetDate;
-  final MoodRecord? initialRecord;
+
+  /// Layanan data mood.
   final MoodService? moodService;
 
   const MoodTrackerScreen({
     super.key,
     this.userId = '278392',
-    this.targetDate,
-    this.initialRecord,
     this.moodService,
   });
 
@@ -29,22 +34,48 @@ class MoodTrackerScreen extends StatefulWidget {
 
 class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
   late final MoodService _moodService;
-  late final Map<MoodDimension, int> _scores;
+  final Map<String, int> _scores = {};
 
+  List<MoodDimension> _dimensions = [];
   int _currentStep = 0;
+  bool _isLoading = true;
   bool _isSaving = false;
 
-  List<MoodDimension> get _steps => MoodDimension.values;
-  MoodDimension get _currentDimension => _steps[_currentStep];
-  bool get _isLastStep => _currentStep == _steps.length - 1;
+  MoodDimension get _currentDimension => _dimensions[_currentStep];
+  bool get _isLastStep => _currentStep == _dimensions.length - 1;
 
   @override
   void initState() {
     super.initState();
     _moodService = widget.moodService ?? MockMoodService();
-    _scores = {
-      for (final dim in _steps) dim: widget.initialRecord?.scoreFor(dim) ?? 5,
-    };
+    _initDimensions();
+  }
+
+  Future<void> _initDimensions() async {
+    final alreadyFilled = await _moodService.hasCheckedInToday(widget.userId);
+    if (!mounted) return;
+
+    if (alreadyFilled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Check-in mood hari ini sudah tersimpan.'),
+          backgroundColor: AppColors.forestGreen,
+        ),
+      );
+      Navigator.pop(context);
+      return;
+    }
+
+    final activeDimensions = await _moodService.getFormDimensions();
+    if (!mounted) return;
+
+    setState(() {
+      _dimensions = activeDimensions;
+      for (final dim in activeDimensions) {
+        _scores[dim.dimensionId] = 5;
+      }
+      _isLoading = false;
+    });
   }
 
   void _handleBack() {
@@ -62,20 +93,25 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
     }
 
     setState(() => _isSaving = true);
-    final savedRecord = await _moodService.saveCheckIn(
-      userId: widget.userId,
-      date: widget.targetDate ?? widget.initialRecord?.date ?? DateTime.now(),
-      scores: _scores,
-    );
-
-    if (!mounted) return;
-    Navigator.pop(context, savedRecord);
+    try {
+      final savedRecord = await _moodService.saveCheckIn(
+        userId: widget.userId,
+        dimensions: _dimensions,
+        scoresByDimensionId: _scores,
+      );
+      if (!mounted) return;
+      Navigator.pop<MoodRecord>(context, savedRecord);
+    } on StateError catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: AppColors.errorRed),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentScore = _scores[_currentDimension]!;
-
     return PopScope(
       canPop: _currentStep == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -86,120 +122,83 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
       child: TeduhLoadingOverlay(
         isLoading: _isSaving,
         message: 'Menyimpan suasana hatimu...',
-        child: Scaffold(
-          body: Container(
-            width: double.infinity,
-            height: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0.0, 0.48, 1.0],
-                colors: [
-                  AppColors.offWhite,
-                  AppColors.offWhite,
-                  Color(0xFF9AB08A),
-                ],
-              ),
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                children: [
-                  // Top Bar: Back + Title + Step Counter
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 20, 4),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: AppColors.forestGreen,
-                            size: 20,
-                          ),
-                          onPressed: _handleBack,
-                        ),
-                        const Expanded(
-                          child: Text(
-                            'Mood Tracker',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.forestGreen,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${_currentStep + 1}/${_steps.length}',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.forestGreen.withValues(alpha: 0.7),
-                          ),
-                        ),
-                      ],
+        child: TeduhScaffold(
+          title: 'Mood Tracker',
+          onBackPressed: _handleBack,
+          appBarActions: [
+            if (!_isLoading && _dimensions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(right: 20),
+                child: Center(
+                  child: Text(
+                    '${_currentStep + 1}/${_dimensions.length}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.forestGreen.withValues(alpha: 0.7),
                     ),
                   ),
-
-                  // Konten Utama
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          Text(
-                            _currentDimension.question,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                              height: 1.4,
-                              color: AppColors.forestGreen,
-                            ),
-                          ),
-
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 260),
-                            child: Image.asset(
-                              _currentDimension.assetPath,
-                              key: ValueKey(_currentDimension.assetPath),
-                              height: 220,
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-
-                          MoodScoreSlider(
-                            value: currentScore,
-                            emotionLabel: _currentDimension.label,
-                            onChanged: (newScore) {
-                              setState(() {
-                                _scores[_currentDimension] = newScore;
-                              });
-                            },
-                          ),
-
-                          MoodLevelIndicator(
-                            averageScore: MoodDimension.calculateOverallAverage(
-                              _scores,
-                            ),
-                          ),
-                        ],
+                ),
+              ),
+          ],
+          bottomActionBar: (!_isLoading && _dimensions.isNotEmpty)
+              ? TeduhBottomActionBar.primary(
+                  label: _isLastStep ? 'Save' : 'Next',
+                  isDisabled: _isSaving,
+                  onPressed: _handleNextOrSave,
+                )
+              : null,
+          body: _isLoading
+              ? const Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.forestGreen,
+                  ),
+                )
+              : Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      Text(
+                        _currentDimension.question,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4,
+                          color: AppColors.forestGreen,
+                        ),
                       ),
-                    ),
-                  ),
 
-                  // Bottom Sticky Bar
-                  TeduhBottomActionBar.primary(
-                    label: _isLastStep ? 'Save' : 'Next',
-                    isDisabled: _isSaving,
-                    onPressed: _handleNextOrSave,
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        child: Image.asset(
+                          _currentDimension.assetPath,
+                          key: ValueKey(_currentDimension.assetPath),
+                          height: 215,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+
+                      MoodScoreSlider(
+                        value: _scores[_currentDimension.dimensionId] ?? 5,
+                        emotionLabel: _currentDimension.label,
+                        onChanged: (newScore) {
+                          setState(() {
+                            _scores[_currentDimension.dimensionId] = newScore;
+                          });
+                        },
+                      ),
+
+                      MoodLevelIndicator(
+                        averageScore: MoodDimension.calculateOverallAverage(
+                          dimensions: _dimensions,
+                          scoresByDimensionId: _scores,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          ),
+                ),
         ),
       ),
     );

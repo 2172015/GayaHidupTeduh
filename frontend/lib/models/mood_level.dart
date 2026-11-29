@@ -1,7 +1,16 @@
+/// Klasifikasi 5 tingkat keseimbangan suasana hati pada skala 1–10.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
 
+/// Merepresentasikan 5 kategori tingkat keseimbangan emosi pada rentang skor 1–10:
+/// - `1–2`: [MoodLevel.veryLow]
+/// - `3–4`: [MoodLevel.low]
+/// - `5–6`: [MoodLevel.balance]
+/// - `7–8`: [MoodLevel.high]
+/// - `9–10`: [MoodLevel.veryHigh]
 enum MoodLevel {
   veryLow(
     label: 'Very Low',
@@ -25,8 +34,13 @@ enum MoodLevel {
     useLightForeground: true,
   );
 
+  /// Label tampilan pada indikator tingkat mood.
   final String label;
+
+  /// Warna pil indikator saat level ini aktif.
   final Color activeColor;
+
+  /// Menentukan apakah ikon wajah memakai warna terang (`true`) atau gelap (`false`).
   final bool useLightForeground;
 
   const MoodLevel({
@@ -35,11 +49,13 @@ enum MoodLevel {
     required this.useLightForeground,
   });
 
+  /// Memetakan nilai skor bulat pada skala `1–10` menjadi [MoodLevel].
   static MoodLevel fromScore(int score) {
-    if (score <= 2) return MoodLevel.veryLow;
-    if (score <= 4) return MoodLevel.low;
-    if (score <= 6) return MoodLevel.balance;
-    if (score <= 8) return MoodLevel.high;
+    final clamped = score.clamp(1, 10);
+    if (clamped <= 2) return MoodLevel.veryLow;
+    if (clamped <= 4) return MoodLevel.low;
+    if (clamped <= 6) return MoodLevel.balance;
+    if (clamped <= 8) return MoodLevel.high;
     return MoodLevel.veryHigh;
   }
 }
