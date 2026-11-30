@@ -24,7 +24,7 @@ import 'widgets/tree_of_life_widget.dart';
 /// Layar utama (tab pertama) yang menampilkan ringkasan streak Pohon Kehidupan,
 /// banner notifikasi belum dibaca, serta akses cepat ke fitur utama.
 class HomeScreen extends StatefulWidget {
-  /// Nama lengkap pengguna aktif yang ditampilkan pada sapaan header.
+  /// Nama lengkap pengguna aktif yang disinkronkan ke sesi navigasi.
   final String fullname;
 
   /// Layanan data suasana hati dan streak Pohon Kehidupan.
@@ -183,7 +183,15 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           children: [
             TeduhPageHeader(
-              title: 'Halo, ${widget.fullname}!',
+              leading: _unreadNotifications.isNotEmpty
+                  ? AnimatedBanner(
+                      child: NotificationCard(
+                        unreadNotifications: _unreadNotifications,
+                        onNotificationTap: _handleBannerNotificationTap,
+                        onSeeAllPressed: _openNotificationScreen,
+                      ),
+                    )
+                  : null,
               showNotificationButton: _unreadNotifications.isEmpty,
               unreadNotificationCount: _unreadNotifications.length,
               onNotificationTap: _openNotificationScreen,
@@ -191,17 +199,6 @@ class _HomeScreenState extends State<HomeScreen> {
               avatarAsset: _avatarAsset,
             ),
             const SizedBox(height: 20),
-
-            if (_unreadNotifications.isNotEmpty) ...[
-              AnimatedBanner(
-                child: NotificationCard(
-                  unreadNotifications: _unreadNotifications,
-                  onNotificationTap: _handleBannerNotificationTap,
-                  onSeeAllPressed: _openNotificationScreen,
-                ),
-              ),
-              const SizedBox(height: 20),
-            ],
 
             TreeOfLifeWidget(
               streakDays: _streakDays,

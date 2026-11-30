@@ -10,9 +10,9 @@ import '../../../widgets/cards/default_card.dart';
 
 /// Kartu pemberitahuan terpadu pada [HomeScreen] yang mewarisi [DefaultCard].
 ///
-/// Menampilkan maksimal [maxPreviewItems] notifikasi belum dibaca ketika
-/// ikon panah ditekan, serta menyediakan tautan **"Lihat Semua Notifikasi"**
-/// untuk membuka halaman daftar notifikasi lengkap.
+/// Menampilkan maksimal [maxPreviewItems] notifikasi belum dibaca dalam bentuk
+/// daftar baris datar bersekat tipis di atas permukaan putih ketika diperluas,
+/// serta tautan **"Lihat Semua Notifikasi"** untuk membuka daftar lengkap.
 class NotificationCard extends StatefulWidget {
   /// Menentukan apakah banner ditampilkan (`true`) atau disembunyikan (`false`).
   final bool isActive;
@@ -74,17 +74,17 @@ class _NotificationCardState extends State<NotificationCard> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Header Banner (klik kartu atau panah untuk expand/collapse)
+          // Header Banner (Sage Green)
           InkWell(
             onTap: widget.isEnabled ? _toggleExpand : null,
             borderRadius: BorderRadius.circular(20),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
               child: Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 38,
+                    height: 38,
                     decoration: BoxDecoration(
                       color: AppColors.forestGreen.withValues(alpha: 0.14),
                       shape: BoxShape.circle,
@@ -92,37 +92,36 @@ class _NotificationCardState extends State<NotificationCard> {
                     child: const Icon(
                       Icons.notifications_active_rounded,
                       color: AppColors.forestGreen,
-                      size: 23,
+                      size: 20,
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Notifikasi',
-                          style: AppTextTheme.cardTitle(fontSize: 15.5),
+                          style: AppTextTheme.cardTitle(fontSize: 14.5),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         Text(
-                          'Ada $totalUnread pemberitahuan baru untukmu.',
-                          style: AppTextTheme.cardSubtitle(fontSize: 13),
+                          'Ada $totalUnread pemberitahuan baru.',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextTheme.cardSubtitle(fontSize: 12),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: widget.isEnabled ? _toggleExpand : null,
-                    tooltip: _isExpanded ? 'Tutup' : 'Lihat ringkasan',
-                    icon: AnimatedRotation(
-                      turns: _isExpanded ? 0.5 : 0.0,
-                      duration: const Duration(milliseconds: 220),
-                      child: const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: AppColors.forestGreen,
-                        size: 26,
-                      ),
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: _isExpanded ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 220),
+                    child: const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.forestGreen,
+                      size: 24,
                     ),
                   ),
                 ],
@@ -130,78 +129,128 @@ class _NotificationCardState extends State<NotificationCard> {
             ),
           ),
 
-          // Daftar Ringkas Maksimal 3 Item + Tombol "Lihat Semua Notifikasi"
+          // Daftar Ringkas Datar di Atas Permukaan Putih Kontras
           AnimatedCrossFade(
             firstChild: const SizedBox(width: double.infinity),
-            secondChild: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            secondChild: Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                color: AppColors.pureWhite,
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(20),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
               child: Column(
                 children: [
-                  ...previewItems.map((item) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: DefaultCard(
-                        backgroundColor: AppColors.offWhite,
-                        borderRadius: 14,
-                        hasShadow: false,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        onTap: () => widget.onNotificationTap(item),
-                        leading: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: item.category.badgeBackground,
-                            borderRadius: BorderRadius.circular(10),
+                  ...previewItems.asMap().entries.map((entry) {
+                    final isLast = entry.key == previewItems.length - 1;
+                    final item = entry.value;
+
+                    return Column(
+                      children: [
+                        InkWell(
+                          onTap: widget.isEnabled
+                              ? () => widget.onNotificationTap(item)
+                              : null,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    color: item.category.badgeBackground,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Icon(
+                                    item.category.icon,
+                                    size: 16,
+                                    color: item.category.accentColor,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              item.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: AppTextTheme.cardTitle(
+                                                fontSize: 12.5,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            item.formattedTime,
+                                            style: const TextStyle(
+                                              fontSize: 10,
+                                              color: AppColors.mutedText,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        item.message,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextTheme.cardSubtitle(
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          child: Icon(
-                            item.category.icon,
-                            size: 18,
-                            color: item.category.accentColor,
-                          ),
                         ),
-                        title: item.title,
-                        titleStyle: AppTextTheme.cardTitle(fontSize: 13),
-                        titleMaxLines: 1,
-                        subtitle: item.message,
-                        subtitleStyle: AppTextTheme.cardSubtitle(fontSize: 12),
-                        subtitleMaxLines: 2,
-                        trailing: Text(
-                          item.formattedTime,
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            color: AppColors.mutedText,
+                        if (!isLast)
+                          Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: AppColors.forestGreen.withValues(
+                              alpha: 0.10,
+                            ),
                           ),
-                        ),
-                      ),
+                      ],
                     );
                   }),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,
-                    height: 38,
+                    height: 36,
                     child: OutlinedButton(
                       onPressed: widget.isEnabled
                           ? widget.onSeeAllPressed
                           : null,
                       style: OutlinedButton.styleFrom(
-                        backgroundColor: AppColors.pureWhite,
+                        backgroundColor: AppColors.softMint,
                         foregroundColor: AppColors.forestGreen,
-                        side: const BorderSide(
-                          color: AppColors.forestGreen,
+                        side: BorderSide(
+                          color: AppColors.forestGreen.withValues(alpha: 0.45),
                           width: 1.2,
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(18),
                         ),
                       ),
                       child: const Text(
                         'Lihat Semua Notifikasi',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.forestGreen,
                         ),

@@ -7,13 +7,12 @@ abstract class AuthService {
 }
 
 class MockAuthService implements AuthService {
+  final String _demoClientUsername = 'Client';
+  final String _demoClientPassword = 'client123';
+
   @override
   Future<UserModel?> getCurrentUser() async {
-    // Simulasi pengecekan token tersimpan saat aplikasi dibuka
     await Future.delayed(const Duration(milliseconds: 900));
-
-    // Kembalikan null agar default-nya mengarah ke LoginScreen.
-    // (Ubah ke return UserModel(...) jika ingin mengetes auto-login ke HomeScreen)
     return null;
   }
 
@@ -26,7 +25,7 @@ class MockAuthService implements AuthService {
   @override
   Future<UserModel> login(String username, String password) async {
     await Future.delayed(const Duration(milliseconds: 600));
-    if (username == 'User' && password == '123456') {
+    if (username == _demoClientUsername && password == _demoClientPassword) {
       return UserModel(
         id: '1',
         username: username,
@@ -36,6 +35,8 @@ class MockAuthService implements AuthService {
         phoneNumber: '+6281234567890',
       );
     }
-    throw Exception('Username atau password salah. (Demo: User / 123456)');
+    throw Exception(
+      'Username atau password salah. (Demo: $_demoClientUsername / $_demoClientPassword)',
+    );
   }
 }

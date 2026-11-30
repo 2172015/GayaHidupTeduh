@@ -1,92 +1,76 @@
-/// Kartu ringkasan satu halaman diary yang mewarisi [DefaultCard].
+/// Section daftar satu halaman cerita diary yang mewarisi [DefaultSection].
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_theme.dart';
 import '../../../models/diary.dart';
 import '../../../models/diary_detail.dart';
-import '../../../widgets/cards/default_card.dart';
+import '../../../widgets/sections/default_section.dart';
 
-/// Kartu daftar halaman cerita pada [DiaryScreen] yang mewarisi [DefaultCard].
-///
-/// Menampilkan urutan hari (`Day #1:`), tanggal pembuatan, judul cerita,
-/// waktu pembaruan terakhir, serta baris *pill* status aspek:
-/// - **5 aspek atau kurang:** Tersebar merata mengikuti lebar kartu.
-/// - **Lebih dari 5 aspek:** Dapat digulir (*scroll*) secara horizontal.
-class DiaryCard extends DefaultCard {
-  /// Nomor urut hari halaman cerita.
-  final int dayNumber;
-
+/// Bagian item halaman cerita selebar layar pada [DiaryScreen] dan [DiaryArchiveScreen].
+class DiaryItemSection extends DefaultSection {
   /// Data halaman [Diary] beserta daftar [DiaryDetail]-nya.
   final Diary diary;
 
-  const DiaryCard({
+  const DiaryItemSection({
     super.key,
-    required this.dayNumber,
     required this.diary,
     required VoidCallback super.onTap,
-    super.isActive,
     super.isEnabled,
+    super.showTopDivider = false,
+    super.showBottomDivider = true,
   }) : super(
-         borderRadius: 18,
-         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+         dividerHorizontalPadding: 0,
        );
 
   @override
-  Widget buildCardBody(BuildContext context) {
+  Widget buildSectionBody(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final details = diary.details;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Baris 1: Day #1: & Tanggal Dibuat
+        // Baris 1: Judul Cerita (1 baris seragam) & Tanggal Dibuat
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Text(
-              'Day #$dayNumber:',
-              style: AppTextTheme.cardTitle(fontSize: 15.5),
+            Expanded(
+              child: Text(
+                diary.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleMedium,
+              ),
             ),
+            const SizedBox(width: 12),
             Text(
               diary.formattedCreatedDate,
-              style: const TextStyle(
-                fontSize: 14,
+              style: textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w500,
                 color: AppColors.forestGreen,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
 
-        // Baris 2: Judul Halaman Diary
-        Text(
-          diary.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: AppColors.bodyText,
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        // Baris 3: Last Update
+        // Baris 2: Waktu Pembaruan Terakhir
         Text(
           'Last update: ${diary.formattedUpdatedDate}',
-          style: const TextStyle(
-            fontSize: 13,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: textTheme.bodySmall?.copyWith(
             fontWeight: FontWeight.w500,
-            color: AppColors.forestGreen,
+            color: AppColors.mutedText,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
 
-        // Baris 4: Pill Status Aspek (<= 5 tersebar penuh, > 5 scroll horizontal)
+        // Baris 3: Pill Status Aspek (<= 5 tersebar penuh, > 5 scroll horizontal)
         _buildAspectChipsRow(details),
       ],
     );
@@ -145,7 +129,7 @@ class DiaryCard extends DefaultCard {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          fontSize: 11,
+          fontSize: 11.5,
           fontWeight: FontWeight.w600,
           color: AppColors.bodyText,
         ),

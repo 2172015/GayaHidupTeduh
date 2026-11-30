@@ -20,8 +20,14 @@ class AppColors {
   /// Hijau hutan terang (`#6A8E4E`) untuk aksen sekunder dan indikator progres.
   static const Color lightForestGreen = Color(0xFF6A8E4E);
 
+  /// Hijau sangat lembut (`#EEF5E8`) untuk aksen permukaan lembut dan badge ikon.
+  static const Color softMint = Color(0xFFEEF5E8);
+
   /// Krem hangat (`#F4F1EA`) sebagai warna dasar layar dan permukaan kartu.
   static const Color offWhite = Color(0xFFF4F1EA);
+
+  /// Putih gading hangat (`#FAF8F3`) untuk lembar baca/tulis yang lembut di mata.
+  static const Color warmIvory = Color(0xFFFAF8F3);
 
   /// Krem keemasan (`#E9D8A6`) untuk sorotan tingkat mood *Balance* dan label voucher.
   static const Color sand = Color(0xFFE9D8A6);

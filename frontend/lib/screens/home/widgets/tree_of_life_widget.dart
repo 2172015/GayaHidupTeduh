@@ -25,7 +25,7 @@ class TreeOfLifeWidget extends StatelessWidget {
   });
 
   String get _treeAssetPath {
-    if (streakDays < 7) return 'assets/images/homepage/Streak1-png.png';
+    if (streakDays < 3) return 'assets/images/homepage/Streak1-png.png';
     if (streakDays < 14) return 'assets/images/homepage/Streak2-png.png';
     if (streakDays < 21) return 'assets/images/homepage/Streak3-png.png';
     return 'assets/images/homepage/Streak4-png.png';

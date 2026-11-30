@@ -39,7 +39,6 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = null;
     });
 
-    // Simulasi request API (ganti dengan HTTP call Laravel nanti)
     await Future.delayed(const Duration(milliseconds: 600));
     if (!mounted) return;
 

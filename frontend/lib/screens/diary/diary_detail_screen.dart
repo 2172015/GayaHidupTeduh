@@ -5,23 +5,19 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/diary.dart';
+import '../../models/diary_detail.dart';
 import '../../services/diary_service.dart';
-import '../../widgets/cards/default_card.dart';
 import '../../widgets/common/teduh_bottom_action_bar.dart';
 import '../../widgets/common/teduh_confirm_dialog.dart';
 import '../../widgets/common/teduh_loading_overlay.dart';
 import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/sections/default_hero_section.dart';
 import 'diary_form_screen.dart';
-import 'widgets/diary_aspect_card.dart';
+import 'widgets/diary_aspect_section.dart';
 
 /// Layar tampilan baca untuk melihat seluruh isi refleksi pada satu [Diary].
-///
-/// Tombol penyuntingan hanya tersedia hingga pukul 23:59 waktu lokal pada
-/// hari halaman diary tersebut dibuat ([Diary.canEdit]).
 class DiaryDetailScreen extends StatefulWidget {
-  /// Nomor urut hari yang ditampilkan pada header halaman.
-  final int dayNumber;
-
   /// Data halaman diary yang sedang dibuka.
   final Diary diary;
 
@@ -30,7 +26,6 @@ class DiaryDetailScreen extends StatefulWidget {
 
   const DiaryDetailScreen({
     super.key,
-    required this.dayNumber,
     required this.diary,
     required this.diaryService,
   });
@@ -40,7 +35,12 @@ class DiaryDetailScreen extends StatefulWidget {
 }
 
 class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
+  static const double _collapseDistance = 135.0;
+
+  final ScrollController _scrollController = ScrollController();
+
   late Diary _currentDiary;
+  double _scrollProgress = 0.0;
   bool _hasUpdated = false;
   bool _isDeleting = false;
 
@@ -48,6 +48,25 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   void initState() {
     super.initState();
     _currentDiary = widget.diary;
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final nextProgress = (_scrollController.offset / _collapseDistance).clamp(
+      0.0,
+      1.0,
+    );
+    if ((nextProgress - _scrollProgress).abs() > 0.01) {
+      setState(() => _scrollProgress = nextProgress);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _goToEdit() async {
@@ -70,7 +89,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
         builder: (_) => DiaryFormScreen(
           userId: _currentDiary.userId,
           diaryService: widget.diaryService,
-          dayNumber: widget.dayNumber,
           existingDiary: _currentDiary,
         ),
       ),
@@ -89,7 +107,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
       context,
       title: 'Hapus Cerita Ini?',
       message:
-          'Halaman "Day #${widget.dayNumber}: ${_currentDiary.title}" akan dihapus dari daftar ceritamu.',
+          'Halaman "${_currentDiary.title}" akan dihapus dari daftar ceritamu.',
       confirmLabel: 'Hapus',
       isDestructive: true,
     );
@@ -104,9 +122,23 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final canEdit = _currentDiary.canEdit;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+
+    // Pisahkan aspek yang sudah terisi (atas) dan yang belum ditulis (bawah)
+    final indexedDetails = _currentDiary.details.asMap().entries.toList();
+    final filledEntries = <MapEntry<int, DiaryDetail>>[];
+    final emptyEntries = <MapEntry<int, DiaryDetail>>[];
+
+    for (final entry in indexedDetails) {
+      if (entry.value.isFilled) {
+        filledEntries.add(entry);
+      } else {
+        emptyEntries.add(entry);
+      }
+    }
+
+    final orderedEntries = [...filledEntries, ...emptyEntries];
 
     return PopScope(
       canPop: false,
@@ -117,86 +149,146 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
         isLoading: _isDeleting,
         message: 'Menghapus cerita...',
         child: TeduhScaffold(
-          title: 'Me & My Everyday Story',
-          onBackPressed: () => Navigator.pop(context, _hasUpdated),
-          appBarActions: [
-            IconButton(
-              tooltip: 'Hapus Diary',
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                color: AppColors.errorRed,
-                size: 22,
-              ),
-              onPressed: _isDeleting ? null : _confirmAndDelete,
-            ),
-          ],
+          useGradient: false,
+          safeAreaTop: false,
           bottomActionBar: canEdit
               ? TeduhBottomActionBar.outlined(
                   label: 'Edit My Story',
                   onPressed: _goToEdit,
                 )
               : null,
-          body: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              24,
-              8,
-              24,
-              24 + (canEdit ? 0 : bottomInset),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Day #${widget.dayNumber}',
-                  style: textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _currentDiary.title,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.mutedText,
+          body: Column(
+            children: [
+              // Header Forest Green
+              TeduhScrollHeader(
+                title: _currentDiary.title,
+                scrollProgress: _scrollProgress,
+                showBackButton: true,
+                onBackPressed: () => Navigator.pop(context, _hasUpdated),
+                initialBackgroundColor: AppColors.forestGreen,
+                scrolledBackgroundColor: AppColors.forestGreen,
+                fadeActionsWithScroll: true,
+                actions: [
+                  TeduhHeaderCircleButton(
+                    icon: Icons.delete_outline_rounded,
+                    iconColor: const Color(0xFFFFB4AB),
+                    backgroundColor: const Color(0xFFFFB4AB)
+                        .withValues(alpha: 0.20),
+                    tooltip: 'Hapus Diary',
+                    onPressed: _isDeleting ? null : _confirmAndDelete,
                   ),
+                ],
+              ),
+
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return CustomScrollView(
+                      controller: _scrollController,
+                      slivers: [
+                        // Zona 1 (Forest Green): Hero Section dengan Judul Cerita, Metadata & Status
+                        SliverToBoxAdapter(
+                          child: ColoredBox(
+                            color: AppColors.forestGreen,
+                            child: TeduhScrollFadeSection(
+                              scrollProgress: _scrollProgress,
+                              child: DefaultHeroSection(
+                                backgroundColor: AppColors.forestGreen,
+                                title: _currentDiary.title,
+                                metadataItems: [
+                                  TeduhMetaItem(
+                                    icon: Icons.calendar_today_outlined,
+                                    label: _currentDiary.formattedCreatedDate,
+                                  ),
+                                  TeduhMetaItem(
+                                    icon: Icons.update_rounded,
+                                    label:
+                                        'Diperbarui ${_currentDiary.formattedUpdatedDate}',
+                                  ),
+                                ],
+                                statusPills: [
+                                  TeduhStatusPill(
+                                    icon: Icons.check_circle_outline_rounded,
+                                    label:
+                                        '${filledEntries.length}/${indexedDetails.length} Aspek Terisi',
+                                    backgroundColor: filledEntries.isNotEmpty
+                                        ? AppColors.sand
+                                        : AppColors.pureWhite.withValues(
+                                            alpha: 0.16,
+                                          ),
+                                    foregroundColor: filledEntries.isNotEmpty
+                                        ? AppColors.bodyText
+                                        : AppColors.pureWhite,
+                                  ),
+                                  TeduhStatusPill(
+                                    icon: canEdit
+                                        ? Icons.edit_outlined
+                                        : Icons.lock_clock_outlined,
+                                    label: canEdit
+                                        ? 'Dapat Diedit s.d. 23:59'
+                                        : 'Terkunci',
+                                    backgroundColor: canEdit
+                                        ? AppColors.sageGreen
+                                        : AppColors.pureWhite.withValues(
+                                            alpha: 0.16,
+                                          ),
+                                    foregroundColor: canEdit
+                                        ? AppColors.forestGreen
+                                        : AppColors.offWhite,
+                                  ),
+                                ],
+                                trailingAction: TeduhHeaderCircleButton(
+                                  icon: Icons.delete_outline_rounded,
+                                  iconColor: const Color(0xFFFFB4AB),
+                                  backgroundColor: const Color(0xFFFFB4AB)
+                                      .withValues(alpha: 0.18),
+                                  tooltip: 'Hapus Diary',
+                                  size: 42,
+                                  iconSize: 21,
+                                  onPressed: _isDeleting
+                                      ? null
+                                      : _confirmAndDelete,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        // Zona 2 (Warm Ivory): Lembar Bacaan Penuh
+                        SliverToBoxAdapter(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
+                            ),
+                            child: Container(
+                              width: double.infinity,
+                              color: AppColors.warmIvory,
+                              padding: EdgeInsets.only(
+                                bottom: 24 + (canEdit ? 0 : bottomInset),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: orderedEntries.map((entry) {
+                                  final originalNumber = entry.key + 1;
+                                  final detail = entry.value;
+                                  return DiaryAspectSection(
+                                    aspectNumber: originalNumber,
+                                    aspect: detail.aspect,
+                                    isReadOnly: true,
+                                    readOnlyText: detail.content,
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                const SizedBox(height: 14),
-
-                if (!canEdit) ...[
-                  DefaultCard(
-                    backgroundColor: AppColors.sand.withValues(alpha: 0.35),
-                    hasShadow: false,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    leading: const Icon(
-                      Icons.lock_clock_outlined,
-                      color: AppColors.forestGreen,
-                      size: 20,
-                    ),
-                    subtitle:
-                        'Batas waktu penyuntingan (pukul 23:59 pada ${_currentDiary.formattedCreatedDate}) telah berakhir.',
-                    subtitleColor: AppColors.forestGreen,
-                  ),
-                  const SizedBox(height: 16),
-                ] else
-                  const SizedBox(height: 4),
-
-                ..._currentDiary.details.asMap().entries.map((entry) {
-                  final index = entry.key;
-                  final detail = entry.value;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: DiaryAspectCard(
-                      aspectNumber: index + 1,
-                      aspect: detail.aspect,
-                      isReadOnly: true,
-                      readOnlyText: detail.content,
-                    ),
-                  );
-                }),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

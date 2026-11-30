@@ -5,22 +5,22 @@ import 'package:flutter/material.dart';
 
 import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_text_theme.dart';
 
-/// Header standar untuk layar utama (*Home, Diary, Counseling, Profile*)
-/// yang memanfaatkan tipografi dari [AppTextTheme] dan [ThemeData.textTheme].
+/// Header standar untuk layar utama (*Home, Diary, Counseling, Profile*).
 ///
-/// Properti [showNotificationButton] dan [showProfilePicture] bernilai `false`
-/// secara default dan diaktifkan pada halaman beranda ([HomeScreen]).
+/// Mendukung tiga mode sisi kiri:
+/// 1. [leading] kustom (misalnya [NotificationCard] pada halaman beranda).
+/// 2. [title] dan [subtitle] tipografi standar (misalnya pada halaman Diary).
+/// 3. Kosong (`Spacer`), sehingga tombol aksi kanan rata ke sisi kanan atas.
 class TeduhPageHeader extends StatelessWidget {
   /// Menentukan apakah header ditampilkan (`true`) atau disembunyikan (`false`).
   final bool isActive;
 
-  /// Teks merek kecil di bagian paling atas (default: `'Gaya Hidup Teduh'`).
-  final String eyebrow;
+  /// Widget kustom opsional di sisi kiri header (sejajar dengan aksi kanan).
+  final Widget? leading;
 
-  /// Judul utama halaman.
-  final String title;
+  /// Judul utama halaman (opsional).
+  final String? title;
 
   /// Subjudul pengantar opsional di bawah [title].
   final String? subtitle;
@@ -46,8 +46,8 @@ class TeduhPageHeader extends StatelessWidget {
   const TeduhPageHeader({
     super.key,
     this.isActive = true,
-    this.eyebrow = 'Gaya Hidup Teduh',
-    required this.title,
+    this.leading,
+    this.title,
     this.subtitle,
     this.showNotificationButton = false,
     this.unreadNotificationCount = 0,
@@ -61,28 +61,39 @@ class TeduhPageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!isActive) return const SizedBox.shrink();
 
-    final textTheme = Theme.of(context).textTheme;
+    final hasTitle = title != null && title!.trim().isNotEmpty;
+    final hasSubtitle = subtitle != null && subtitle!.trim().isNotEmpty;
+    final hasLeftContent = leading != null || hasTitle || hasSubtitle;
     final hasRightActions = showNotificationButton || showProfilePicture;
 
+    if (!hasLeftContent && !hasRightActions) {
+      return const SizedBox.shrink();
+    }
+
+    final textTheme = Theme.of(context).textTheme;
+
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: hasLeftContent
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(eyebrow, style: AppTextTheme.brandEyebrow),
-              const SizedBox(height: 8),
-              Text(title, style: textTheme.displaySmall),
-              if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(subtitle!, style: textTheme.titleSmall),
+        if (leading != null)
+          Expanded(child: leading!)
+        else if (hasTitle || hasSubtitle)
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (hasTitle) Text(title!, style: textTheme.displaySmall),
+                if (hasTitle && hasSubtitle) const SizedBox(height: 10),
+                if (hasSubtitle) Text(subtitle!, style: textTheme.titleSmall),
               ],
-            ],
-          ),
-        ),
+            ),
+          )
+        else
+          const Spacer(),
         if (hasRightActions) ...[
-          const SizedBox(width: 12),
+          if (hasLeftContent) const SizedBox(width: 12),
           Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,

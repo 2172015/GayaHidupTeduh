@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/mood_record.dart';
 import '../../services/mood_service.dart';
-import '../../widgets/cards/default_card.dart';
 import '../../widgets/common/teduh_scaffold.dart';
 import 'widgets/mood_analysis_card.dart';
 import 'widgets/mood_emotion_breakdown_card.dart';
@@ -68,6 +67,7 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
 
     return TeduhScaffold(
       title: 'Riwayat Mood',
+      useGradient: false,
       body: Column(
         children: [
           // Strip Kalender Harian (Hari Ini & Lampau)
@@ -83,7 +83,9 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
           ),
           const SizedBox(height: 12),
 
-          // Konten Riwayat & Analisis
+          // Konten 2 Zona Permukaan:
+          // Zona 1 (Off-White): Analisis Keseluruhan & per Dimensi
+          // Zona 2 (Pure White Sheet): Detail Emosi & Streak Pohon Kehidupan
           Expanded(
             child: _isLoading
                 ? const Center(
@@ -91,21 +93,73 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
                       color: AppColors.forestGreen,
                     ),
                   )
-                : SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(24, 4, 24, 24 + bottomInset),
-                    child: Column(
-                      children: [
-                        if (_currentRecord != null) ...[
-                          MoodAnalysisCard(record: _currentRecord!),
-                          const SizedBox(height: 16),
-                          MoodEmotionBreakdownCard(record: _currentRecord!),
-                        ] else ...[
-                          _buildEmptyDayCard(),
-                        ],
-                        const SizedBox(height: 16),
-                        MoodStreakCard(streakDays: _streakDays),
-                      ],
-                    ),
+                : CustomScrollView(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 22),
+                          child: _currentRecord != null
+                              ? MoodAnalysisCard(record: _currentRecord!)
+                              : _buildEmptyDaySection(),
+                        ),
+                      ),
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: AppColors.pureWhite,
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(28),
+                            ),
+                            border: Border(
+                              top: BorderSide(
+                                color: AppColors.forestGreen.withValues(
+                                  alpha: 0.10,
+                                ),
+                              ),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.black.withValues(alpha: 0.04),
+                                blurRadius: 12,
+                                offset: const Offset(0, -3),
+                              ),
+                            ],
+                          ),
+                          padding: EdgeInsets.fromLTRB(
+                            0,
+                            24,
+                            0,
+                            24 + bottomInset,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_currentRecord != null) ...[
+                                MoodEmotionBreakdownCard(
+                                  record: _currentRecord!,
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 20,
+                                  ),
+                                  child: Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: AppColors.forestGreen.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              MoodStreakCard(streakDays: _streakDays),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
           ),
         ],
@@ -113,19 +167,18 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
     );
   }
 
-  Widget _buildEmptyDayCard() {
-    return DefaultCard(
-      borderRadius: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+  Widget _buildEmptyDaySection() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
       child: Row(
         children: [
           Image.asset(
             'assets/images/homepage/Streak1-png.png',
-            width: 82,
-            height: 92,
+            width: 78,
+            height: 88,
             fit: BoxFit.contain,
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,7 +195,7 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
                 const Text(
                   'Belum ada Check-In',
                   style: TextStyle(
-                    fontSize: 17,
+                    fontSize: 17.5,
                     fontWeight: FontWeight.w700,
                     color: AppColors.forestGreen,
                   ),
@@ -151,8 +204,8 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
                 const Text(
                   'Tidak ada catatan suasana hati yang tersimpan pada tanggal ini.',
                   style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.4,
+                    fontSize: 13,
+                    height: 1.45,
                     color: AppColors.bodyText,
                   ),
                 ),
