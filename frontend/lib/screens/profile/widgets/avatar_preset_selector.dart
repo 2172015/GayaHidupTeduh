@@ -62,7 +62,7 @@ class AvatarPresetSelector extends StatelessWidget {
             child: Image.asset(
               selectedAvatarAsset,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const Icon(
+              errorBuilder: (_, _, _) => const Icon(
                 Icons.person_rounded,
                 size: 56,
                 color: AppColors.forestGreen,
@@ -110,7 +110,7 @@ class AvatarPresetSelector extends StatelessWidget {
                     child: Image.asset(
                       assetPath,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Icon(
+                      errorBuilder: (_, _, _) => const Icon(
                         Icons.face_rounded,
                         size: 28,
                         color: AppColors.forestGreen,

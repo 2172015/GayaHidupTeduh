@@ -7,9 +7,13 @@ import '../../core/theme/app_colors.dart';
 import '../../models/mood_dimension.dart';
 import '../../models/mood_record.dart';
 import '../../services/mood_service.dart';
+import '../../widgets/common/pill.dart';
 import '../../widgets/common/teduh_bottom_action_bar.dart';
 import '../../widgets/common/teduh_loading_overlay.dart';
 import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/sections/default_surface_sheet.dart';
+import 'widgets/mood_hero_section.dart';
 import 'widgets/mood_level_indicator.dart';
 import 'widgets/mood_score_slider.dart';
 
@@ -33,6 +37,8 @@ class MoodTrackerScreen extends StatefulWidget {
 }
 
 class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
+  static const double _sheetTopRadius = 28.0;
+
   late final MoodService _moodService;
   final Map<String, int> _scores = {};
 
@@ -112,6 +118,8 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return PopScope(
       canPop: _currentStep == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -123,24 +131,9 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
         isLoading: _isSaving,
         message: 'Menyimpan suasana hatimu...',
         child: TeduhScaffold(
-          title: 'Mood Tracker',
-          onBackPressed: _handleBack,
-          appBarActions: [
-            if (!_isLoading && _dimensions.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 20),
-                child: Center(
-                  child: Text(
-                    '${_currentStep + 1}/${_dimensions.length}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.forestGreen.withValues(alpha: 0.7),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+          backgroundColor: AppColors.forestGreen,
+          useGradient: false,
+          safeAreaTop: false,
           bottomActionBar: (!_isLoading && _dimensions.isNotEmpty)
               ? TeduhBottomActionBar.primary(
                   label: _isLastStep ? 'Save' : 'Next',
@@ -148,57 +141,137 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                   onPressed: _handleNextOrSave,
                 )
               : null,
-          body: _isLoading
-              ? const Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.forestGreen,
-                  ),
-                )
-              : Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      Text(
-                        _currentDimension.question,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                          height: 1.4,
+          body: Column(
+            children: [
+              // Header Forest Green Konsisten dengan Layar Lain
+              TeduhScrollHeader(
+                title: 'Mood Tracker',
+                scrollProgress: 1.0,
+                showBackButton: true,
+                onBackPressed: _handleBack,
+                initialBackgroundColor: AppColors.forestGreen,
+                scrolledBackgroundColor: AppColors.forestGreen,
+                fadeActionsWithScroll: false,
+                actions: [
+                  if (!_isLoading && _dimensions.isNotEmpty)
+                    Pill(
+                      label: '${_currentStep + 1}/${_dimensions.length}',
+                      backgroundColor: AppColors.pureWhite.withValues(
+                        alpha: 0.16,
+                      ),
+                      foregroundColor: AppColors.pureWhite,
+                      fontWeight: FontWeight.w700,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                    ),
+                ],
+              ),
+
+              // Konten Utama: MoodHeroSection (Pohon Emosi) + DefaultSurfaceSheet (Warm Ivory)
+              Expanded(
+                child: _isLoading
+                    ? const ColoredBox(
+                        color: AppColors.warmIvory,
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.forestGreen,
+                          ),
+                        ),
+                      )
+                    : ClipRRect(
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(_sheetTopRadius),
+                        ),
+                        child: ColoredBox(
                           color: AppColors.forestGreen,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              return SingleChildScrollView(
+                                physics: const ClampingScrollPhysics(),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: constraints.maxHeight,
+                                  ),
+                                  child: IntrinsicHeight(
+                                    child: Column(
+                                      children: [
+                                        // Zona 1: MoodHeroSection (tree_bg2.jpg + Pohon Emosi)
+                                        MoodHeroSection(
+                                          dimension: _currentDimension,
+                                          currentStep: _currentStep + 1,
+                                          totalSteps: _dimensions.length,
+                                        ),
+
+                                        // Zona 2: Lembar Warm Ivory untuk Pertanyaan, Slider & Mood Level
+                                        Expanded(
+                                          child: DefaultSurfaceSheet(
+                                            backgroundColor:
+                                                AppColors.warmIvory,
+                                            topRadius: _sheetTopRadius,
+                                            padding: const EdgeInsets.fromLTRB(
+                                              24,
+                                              26,
+                                              24,
+                                              22,
+                                            ),
+                                            includeBottomSafeArea: false,
+                                            showTopBorder: false,
+                                            showTopShadow: false,
+                                            child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.spaceEvenly,
+                                              children: [
+                                                Text(
+                                                  _currentDimension.question,
+                                                  textAlign: TextAlign.center,
+                                                  style: textTheme.titleMedium
+                                                      ?.copyWith(height: 1.45),
+                                                ),
+                                                const SizedBox(height: 18),
+
+                                                MoodScoreSlider(
+                                                  value:
+                                                      _scores[_currentDimension
+                                                          .dimensionId] ??
+                                                      5,
+                                                  emotionLabel:
+                                                      _currentDimension.label,
+                                                  onChanged: (newScore) {
+                                                    setState(() {
+                                                      _scores[_currentDimension
+                                                              .dimensionId] =
+                                                          newScore;
+                                                    });
+                                                  },
+                                                ),
+                                                const SizedBox(height: 20),
+
+                                                MoodLevelIndicator(
+                                                  averageScore:
+                                                      MoodDimension.calculateOverallAverage(
+                                                        dimensions: _dimensions,
+                                                        scoresByDimensionId:
+                                                            _scores,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
-
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 260),
-                        child: Image.asset(
-                          _currentDimension.assetPath,
-                          key: ValueKey(_currentDimension.assetPath),
-                          height: 215,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-
-                      MoodScoreSlider(
-                        value: _scores[_currentDimension.dimensionId] ?? 5,
-                        emotionLabel: _currentDimension.label,
-                        onChanged: (newScore) {
-                          setState(() {
-                            _scores[_currentDimension.dimensionId] = newScore;
-                          });
-                        },
-                      ),
-
-                      MoodLevelIndicator(
-                        averageScore: MoodDimension.calculateOverallAverage(
-                          dimensions: _dimensions,
-                          scoresByDimensionId: _scores,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

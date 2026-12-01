@@ -7,10 +7,10 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 
 /// Bagian tata letak standar selebar layar (*full-width*) untuk **Gaya Hidup Teduh**.
-///
-/// Menggunakan tipografi dari `Theme.of(context).textTheme.titleLarge` sebagai
-/// gaya default judul section agar konsisten di seluruh aplikasi.
 class DefaultSection extends StatelessWidget {
+  /// Widget pendamping opsional di sebelah kiri [title] (misalnya lencana ikon bulat).
+  final Widget? leading;
+
   /// Judul opsional di bagian atas section.
   final String? title;
 
@@ -35,6 +35,11 @@ class DefaultSection extends StatelessWidget {
   /// Warna latar section (default transparan mengikuti latar induk).
   final Color? backgroundColor;
 
+  /// Padding khusus untuk baris judul ([leading], [title], [trailing]).
+  /// Jika diisi, [padding] hanya diterapkan pada area konten ([child]) sehingga
+  /// konten gulir horizontal dapat membentang penuh selebar layar.
+  final EdgeInsetsGeometry? headerPadding;
+
   /// Padding dalam section (default horizontal `24`, vertikal `18`).
   final EdgeInsetsGeometry padding;
 
@@ -53,12 +58,12 @@ class DefaultSection extends StatelessWidget {
   /// Jarak vertikal antara baris judul section dengan kontennya.
   final double headerSpacing;
 
-  /// Otomatis menambahkan padding bawah sebesar *gesture navigation bar* sistem
-  /// (aktifkan jika ini adalah section terakhir pada layar tanpa bottom bar).
+  /// Otomatis menambahkan padding bawah sebesar *gesture navigation bar* sistem.
   final bool includeBottomSafeArea;
 
   const DefaultSection({
     super.key,
+    this.leading,
     this.title,
     this.titleStyle,
     this.titleMaxLines,
@@ -67,6 +72,7 @@ class DefaultSection extends StatelessWidget {
     this.onTap,
     this.isEnabled = true,
     this.backgroundColor,
+    this.headerPadding,
     this.padding = const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
     this.accentColor,
     this.showTopDivider = false,
@@ -100,6 +106,7 @@ class DefaultSection extends StatelessWidget {
         ? MediaQuery.paddingOf(context).bottom
         : 0.0;
     final bodyWidget = buildSectionBody(context);
+    final hasHeader = leading != null || title != null || trailing != null;
 
     final content = accentColor == null
         ? bodyWidget
@@ -120,35 +127,60 @@ class DefaultSection extends StatelessWidget {
             ),
           );
 
-    Widget sectionInner = Padding(
-      padding: padding.add(EdgeInsets.only(bottom: bottomInset)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+    Widget? headerRow;
+    if (hasHeader) {
+      headerRow = Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (title != null || trailing != null) ...[
-            Row(
+          if (leading != null) ...[
+            leading!,
+            if (title != null || trailing != null) const SizedBox(width: 12),
+          ],
+          if (title != null)
+            Expanded(
+              child: Text(
+                title!,
+                maxLines: titleMaxLines,
+                overflow: titleMaxLines != null ? TextOverflow.ellipsis : null,
+                style: titleStyle ?? textTheme.titleLarge,
+              ),
+            )
+          else if (leading != null && trailing != null)
+            const Spacer(),
+          ?trailing,
+        ],
+      );
+    }
+
+    Widget sectionInner = headerPadding != null
+        ? Padding(
+            padding: EdgeInsets.only(bottom: bottomInset),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (title != null)
-                  Expanded(
-                    child: Text(
-                      title!,
-                      maxLines: titleMaxLines,
-                      overflow: titleMaxLines != null
-                          ? TextOverflow.ellipsis
-                          : null,
-                      style: titleStyle ?? textTheme.titleLarge,
-                    ),
-                  ),
-                ?trailing,
+                if (headerRow != null) ...[
+                  Padding(padding: headerPadding!, child: headerRow),
+                  SizedBox(height: headerSpacing),
+                ],
+                Padding(padding: padding, child: content),
               ],
             ),
-            SizedBox(height: headerSpacing),
-          ],
-          content,
-        ],
-      ),
-    );
+          )
+        : Padding(
+            padding: padding.add(EdgeInsets.only(bottom: bottomInset)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (headerRow != null) ...[
+                  headerRow,
+                  SizedBox(height: headerSpacing),
+                ],
+                content,
+              ],
+            ),
+          );
 
     if (onTap != null) {
       sectionInner = InkWell(
@@ -178,7 +210,6 @@ class DefaultSection extends StatelessWidget {
 /// sebagai section terakhir di dalam [CustomScrollView] yang selalu memanjang
 /// penuh hingga dasar layar meskipun kontennya pendek.
 class TeduhSliverSection extends StatelessWidget {
-  /// Section yang akan dirender mengisi sisa tinggi layar.
   final DefaultSection section;
 
   const TeduhSliverSection({super.key, required this.section});

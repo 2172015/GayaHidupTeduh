@@ -70,7 +70,7 @@ class WellnessJourneyCard extends StatelessWidget {
                   child: Image.asset(
                     _treeAsset,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Icon(
+                    errorBuilder: (_, _, _) => const Icon(
                       Icons.park_rounded,
                       color: AppColors.forestGreen,
                       size: 30,

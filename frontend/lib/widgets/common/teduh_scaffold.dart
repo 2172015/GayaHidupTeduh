@@ -6,7 +6,8 @@ import '../../core/theme/teduh_theme_extension.dart';
 /// Kerangka dasar layar standar untuk **Gaya Hidup Teduh**.
 ///
 /// Otomatis mengatur:
-/// - Latar belakang gradasi (`useGradient: true`) atau polos *off-white* (`useGradient: false`).
+/// - Latar belakang gradasi (`useGradient: true`) atau polos sesuai [backgroundColor] /
+///   [TeduhThemeExtension.flatBackgroundColor] (`useGradient: false`).
 /// - Header [AppBar] transparan dengan tombol kembali jika [title] diisi.
 /// - Penempatan [bottomActionBar] yang menempel penuh hingga tepi bawah layar.
 ///
@@ -43,8 +44,12 @@ class TeduhScaffold extends StatelessWidget {
   final VoidCallback? onBackPressed;
 
   /// Jika `true` (default), layar memakai gradasi [TeduhThemeExtension.backgroundGradient].
-  /// Jika `false`, layar memakai latar polos [AppColors.offWhite].
+  /// Jika `false`, layar memakai latar polos [backgroundColor] atau [TeduhThemeExtension.flatBackgroundColor].
   final bool useGradient;
+
+  /// Override warna latar polos ketika [useGradient] bernilai `false`
+  /// (default mengikuti [TeduhThemeExtension.flatBackgroundColor]).
+  final Color? backgroundColor;
 
   /// Navigasi bawah utama ([TeduhBottomNav]) khusus untuk halaman tab.
   final Widget? bottomNavigationBar;
@@ -72,6 +77,7 @@ class TeduhScaffold extends StatelessWidget {
     this.showBackButton,
     this.onBackPressed,
     this.useGradient = true,
+    this.backgroundColor,
     this.bottomNavigationBar,
     this.bottomActionBar,
     this.floatingActionButton,
@@ -106,20 +112,22 @@ class TeduhScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final teduhTheme = TeduhThemeExtension.of(context);
     final resolvedAppBar = _buildResolvedAppBar(context);
+    final resolvedBackground =
+        backgroundColor ?? teduhTheme.flatBackgroundColor;
     final effectiveSafeAreaBottom = bottomActionBar != null
         ? false
         : safeAreaBottom;
 
     return Scaffold(
       extendBodyBehindAppBar: resolvedAppBar != null,
-      backgroundColor: teduhTheme.flatBackgroundColor,
+      backgroundColor: resolvedBackground,
       appBar: resolvedAppBar,
       body: Container(
         width: double.infinity,
         height: double.infinity,
         decoration: useGradient
             ? BoxDecoration(gradient: teduhTheme.backgroundGradient)
-            : BoxDecoration(color: teduhTheme.flatBackgroundColor),
+            : BoxDecoration(color: resolvedBackground),
         child: SafeArea(
           top: safeAreaTop,
           bottom: effectiveSafeAreaBottom,

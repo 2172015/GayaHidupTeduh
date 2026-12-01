@@ -1,5 +1,5 @@
 /// Komponen section kepala halaman (*hero header*) yang dapat digunakan langsung
-/// maupun di-extend oleh halaman detail seperti Diary Detail dan Counselor Profile.
+/// maupun di-extend oleh halaman detail seperti Beranda, Diary Detail, dan Counselor Profile.
 library;
 
 import 'package:flutter/material.dart';
@@ -17,49 +17,54 @@ class TeduhMetaItem {
   const TeduhMetaItem({required this.icon, required this.label});
 }
 
-/// Bagian atas layar (*top section*) di bawah [TeduhScrollHeader] yang menyatukan:
-/// - Slot [leading] opsional (misalnya avatar konselor pada halaman profil konselor).
-/// - [title] dan [subtitle].
-/// - Baris [metadataItems] (ikon + teks ringkas).
-/// - Baris bawah berisi [statusPills] di kiri dan tombol aksi bulat [trailingAction]
-///   di pojok kanan bawah.
-/// - Slot [extraContent] opsional di bagian paling bawah (misalnya tombol aksi penuh).
+/// Bagian atas layar (*top section*) yang menyatukan [leading], [title], [subtitle],
+/// [metadataItems], [statusPills], [trailingAction], dan [extraContent] dengan
+/// perataan yang dapat diatur melalui [crossAxisAlignment].
 class DefaultHeroSection extends StatelessWidget {
   /// Widget kustom opsional di bagian atas/samping judul (misalnya foto profil).
   final Widget? leading;
 
-  /// Judul utama halaman (contoh: `'Day #30'` atau `'Me & My Everyday Story'`).
+  /// Judul utama halaman (contoh: `'Pohon Kehidupan'` atau `'Me & My Everyday Story'`).
   final String title;
 
   /// Gaya tipografi kustom untuk [title] (default `textTheme.headlineMedium`).
   final TextStyle? titleStyle;
 
-  /// Subjudul opsional di bawah [title] (contoh: judul diary atau deskripsi singkat).
+  /// Subjudul opsional di bawah [title].
   final String? subtitle;
 
   /// Daftar metadata ringkas (ikon + teks) di bawah subjudul.
   final List<TeduhMetaItem> metadataItems;
 
-  /// Daftar *pill* status di bagian kiri bawah section.
+  /// Daftar [Pill] status di bagian bawah section.
   final List<Widget> statusPills;
 
-  /// Tombol aksi bulat opsional di pojok kanan bawah section (misalnya tombol hapus).
+  /// Tombol aksi bulat opsional di pojok kanan bawah section.
   final Widget? trailingAction;
 
-  /// Konten tambahan opsional di bagian paling bawah (untuk tombol atau subclass).
+  /// Konten tambahan opsional di bagian paling bawah.
   final Widget? extraContent;
+
+  /// Callback opsional ketika seluruh area hero section diketuk.
+  final VoidCallback? onTap;
+
+  /// Perataan horizontal seluruh elemen di dalam hero section (default rata kiri).
+  final CrossAxisAlignment crossAxisAlignment;
 
   /// Warna latar section (default [AppColors.forestGreen]).
   final Color backgroundColor;
 
-  /// Override warna judul utama (default otomatis menyesuaikan kecerahan [backgroundColor]).
+  /// Override warna judul utama.
   final Color? titleColor;
 
-  /// Override warna subjudul (default otomatis menyesuaikan kecerahan [backgroundColor]).
+  /// Override warna subjudul.
   final Color? subtitleColor;
 
   /// Padding dalam section (default `EdgeInsets.fromLTRB(24, 4, 24, 22)`).
   final EdgeInsetsGeometry padding;
+
+  /// Jarak vertikal sebelum [extraContent] (default `18`).
+  final double extraContentSpacing;
 
   /// Menampilkan garis pemisah tipis di sisi bawah section.
   final bool showBottomDivider;
@@ -74,10 +79,13 @@ class DefaultHeroSection extends StatelessWidget {
     this.statusPills = const [],
     this.trailingAction,
     this.extraContent,
+    this.onTap,
+    this.crossAxisAlignment = CrossAxisAlignment.start,
     this.backgroundColor = AppColors.forestGreen,
     this.titleColor,
     this.subtitleColor,
     this.padding = const EdgeInsets.fromLTRB(24, 4, 24, 22),
+    this.extraContentSpacing = 18,
     this.showBottomDivider = false,
   });
 
@@ -96,7 +104,15 @@ class DefaultHeroSection extends StatelessWidget {
     final resolvedExtra = buildExtraContent(context);
     final hasBottomRow = statusPills.isNotEmpty || trailingAction != null;
 
-    final isDarkBg = backgroundColor.computeLuminance() < 0.35;
+    final isCentered = crossAxisAlignment == CrossAxisAlignment.center;
+    final resolvedTextAlign = isCentered ? TextAlign.center : TextAlign.start;
+    final resolvedWrapAlignment = isCentered
+        ? WrapAlignment.center
+        : WrapAlignment.start;
+
+    final isDarkBg =
+        backgroundColor == Colors.transparent ||
+        backgroundColor.computeLuminance() < 0.35;
     final resolvedTitleColor =
         titleColor ?? (isDarkBg ? AppColors.pureWhite : AppColors.forestGreen);
     final resolvedSubtitleColor =
@@ -113,17 +129,17 @@ class DefaultHeroSection extends StatelessWidget {
 
     final baseTitleStyle = titleStyle ?? textTheme.headlineMedium;
 
-    return Container(
+    Widget content = Container(
       width: double.infinity,
       color: backgroundColor,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: crossAxisAlignment,
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
             padding: padding,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: crossAxisAlignment,
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (resolvedLeading != null) ...[
@@ -132,12 +148,14 @@ class DefaultHeroSection extends StatelessWidget {
                 ],
                 Text(
                   title,
+                  textAlign: resolvedTextAlign,
                   style: baseTitleStyle?.copyWith(color: resolvedTitleColor),
                 ),
                 if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
                     subtitle!,
+                    textAlign: resolvedTextAlign,
                     style: textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w400,
                       height: 1.45,
@@ -148,6 +166,7 @@ class DefaultHeroSection extends StatelessWidget {
                 if (metadataItems.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Wrap(
+                    alignment: resolvedWrapAlignment,
                     spacing: 14,
                     runSpacing: 6,
                     children: metadataItems.map((item) {
@@ -173,26 +192,33 @@ class DefaultHeroSection extends StatelessWidget {
                   ),
                 ],
                 if (hasBottomRow) ...[
-                  const SizedBox(height: 16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: statusPills,
+                  const SizedBox(height: 10),
+                  if (trailingAction != null)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Wrap(
+                            alignment: resolvedWrapAlignment,
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: statusPills,
+                          ),
                         ),
-                      ),
-                      if (trailingAction != null) ...[
                         const SizedBox(width: 12),
                         trailingAction!,
                       ],
-                    ],
-                  ),
+                    )
+                  else
+                    Wrap(
+                      alignment: resolvedWrapAlignment,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: statusPills,
+                    ),
                 ],
                 if (resolvedExtra != null) ...[
-                  const SizedBox(height: 18),
+                  SizedBox(height: extraContentSpacing),
                   resolvedExtra,
                 ],
               ],
@@ -209,56 +235,15 @@ class DefaultHeroSection extends StatelessWidget {
         ],
       ),
     );
-  }
-}
 
-/// *Pill* status ringkas standar untuk digunakan di dalam [DefaultHeroSection.statusPills].
-class TeduhStatusPill extends StatelessWidget {
-  /// Teks label di dalam *pill*.
-  final String label;
+    if (onTap != null) {
+      content = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: content,
+      );
+    }
 
-  /// Warna latar *pill* (default [AppColors.sand]).
-  final Color backgroundColor;
-
-  /// Warna teks dan ikon di dalam *pill* (default [AppColors.bodyText]).
-  final Color foregroundColor;
-
-  /// Ikon kecil opsional di depan [label].
-  final IconData? icon;
-
-  const TeduhStatusPill({
-    super.key,
-    required this.label,
-    this.backgroundColor = AppColors.sand,
-    this.foregroundColor = AppColors.bodyText,
-    this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13.5, color: foregroundColor),
-            const SizedBox(width: 5),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: foregroundColor,
-            ),
-          ),
-        ],
-      ),
-    );
+    return content;
   }
 }

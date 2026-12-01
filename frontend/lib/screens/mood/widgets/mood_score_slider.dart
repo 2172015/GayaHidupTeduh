@@ -58,7 +58,7 @@ class MoodScoreSlider extends StatelessWidget {
               const Text(
                 '1',
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 17.5,
                   fontWeight: FontWeight.w600,
                   color: AppColors.forestGreen,
                 ),
@@ -68,8 +68,8 @@ class MoodScoreSlider extends StatelessWidget {
                 child: Text(
                   emotionLabel,
                   style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
                     color: AppColors.forestGreen,
                   ),
                 ),
@@ -77,7 +77,7 @@ class MoodScoreSlider extends StatelessWidget {
               const Text(
                 '10',
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 17.5,
                   fontWeight: FontWeight.w600,
                   color: AppColors.forestGreen,
                 ),

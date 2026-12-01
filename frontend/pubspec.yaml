@@ -72,6 +72,7 @@ flutter:
     - assets/images/profilepicture/
     - assets/images/moodtracker/
     - assets/images/payment/
+    - assets/images/background/
 
   fonts:
     - family: Poppins

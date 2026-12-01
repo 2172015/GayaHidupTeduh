@@ -5,13 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
+import 'profile_avatar.dart';
 
 /// Header standar untuk layar utama (*Home, Diary, Counseling, Profile*).
-///
-/// Mendukung tiga mode sisi kiri:
-/// 1. [leading] kustom (misalnya [NotificationCard] pada halaman beranda).
-/// 2. [title] dan [subtitle] tipografi standar (misalnya pada halaman Diary).
-/// 3. Kosong (`Spacer`), sehingga tombol aksi kanan rata ke sisi kanan atas.
 class TeduhPageHeader extends StatelessWidget {
   /// Menentukan apakah header ditampilkan (`true`) atau disembunyikan (`false`).
   final bool isActive;
@@ -40,8 +36,23 @@ class TeduhPageHeader extends StatelessWidget {
   /// Path aset foto profil yang ditampilkan saat [showProfilePicture] bernilai `true`.
   final String avatarAsset;
 
+  /// Ukuran diameter foto profil (default `46`).
+  final double avatarSize;
+
   /// Aksi saat foto profil diketuk (default mengarah ke [AppNavigator.toProfile]).
   final VoidCallback? onProfileTap;
+
+  /// Warna ikon notifikasi (default [AppColors.forestGreen]).
+  final Color iconColor;
+
+  /// Warna garis tepi foto profil (default [AppColors.forestGreen] transparan).
+  final Color? avatarBorderColor;
+
+  /// Warna latar belakang bar header (opsional).
+  final Color? backgroundColor;
+
+  /// Jarak dalam (*padding*) bar header (default [EdgeInsets.zero]).
+  final EdgeInsetsGeometry padding;
 
   const TeduhPageHeader({
     super.key,
@@ -54,7 +65,12 @@ class TeduhPageHeader extends StatelessWidget {
     this.onNotificationTap,
     this.showProfilePicture = false,
     this.avatarAsset = 'assets/images/profilepicture/male_1.jpg',
+    this.avatarSize = 46,
     this.onProfileTap,
+    this.iconColor = AppColors.forestGreen,
+    this.avatarBorderColor,
+    this.backgroundColor,
+    this.padding = EdgeInsets.zero,
   });
 
   @override
@@ -72,40 +88,52 @@ class TeduhPageHeader extends StatelessWidget {
 
     final textTheme = Theme.of(context).textTheme;
 
-    return Row(
-      crossAxisAlignment: hasLeftContent
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
-      children: [
-        if (leading != null)
-          Expanded(child: leading!)
-        else if (hasTitle || hasSubtitle)
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      width: double.infinity,
+      color: backgroundColor,
+      padding: padding,
+      child: Row(
+        crossAxisAlignment: hasLeftContent
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.center,
+        children: [
+          if (leading != null)
+            Expanded(child: leading!)
+          else if (hasTitle || hasSubtitle)
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (hasTitle) Text(title!, style: textTheme.displaySmall),
+                  if (hasTitle && hasSubtitle) const SizedBox(height: 10),
+                  if (hasSubtitle) Text(subtitle!, style: textTheme.titleSmall),
+                ],
+              ),
+            )
+          else
+            const Spacer(),
+          if (hasRightActions) ...[
+            if (hasLeftContent) const SizedBox(width: 12),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (hasTitle) Text(title!, style: textTheme.displaySmall),
-                if (hasTitle && hasSubtitle) const SizedBox(height: 10),
-                if (hasSubtitle) Text(subtitle!, style: textTheme.titleSmall),
+                if (showNotificationButton) _buildNotificationButton(),
+                if (showNotificationButton && showProfilePicture)
+                  const SizedBox(width: 6),
+                if (showProfilePicture)
+                  ProfileAvatar(
+                    avatarAsset: avatarAsset,
+                    size: avatarSize,
+                    borderColor: avatarBorderColor,
+                    onTap:
+                        onProfileTap ?? () => AppNavigator.toProfile(context),
+                  ),
               ],
             ),
-          )
-        else
-          const Spacer(),
-        if (hasRightActions) ...[
-          if (hasLeftContent) const SizedBox(width: 12),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (showNotificationButton) _buildNotificationButton(),
-              if (showNotificationButton && showProfilePicture)
-                const SizedBox(width: 6),
-              if (showProfilePicture) _buildProfileAvatar(context),
-            ],
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -113,7 +141,7 @@ class TeduhPageHeader extends StatelessWidget {
     final hasUnread = unreadNotificationCount > 0;
 
     return Material(
-      color: Colors.transparent,
+      color: iconColor.withValues(alpha: 0.12),
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -130,8 +158,8 @@ class TeduhPageHeader extends StatelessWidget {
                 hasUnread
                     ? Icons.notifications_active_outlined
                     : Icons.notifications_none_rounded,
-                color: AppColors.forestGreen,
-                size: 26,
+                color: iconColor,
+                size: 24,
               ),
               if (hasUnread)
                 Positioned(
@@ -143,47 +171,14 @@ class TeduhPageHeader extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: AppColors.errorRed,
-                      border: Border.all(color: AppColors.offWhite, width: 1.5),
+                      border: Border.all(
+                        color: AppColors.forestGreen,
+                        width: 1.5,
+                      ),
                     ),
                   ),
                 ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProfileAvatar(BuildContext context) {
-    return GestureDetector(
-      onTap: onProfileTap ?? () => AppNavigator.toProfile(context),
-      child: Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.sageGreen.withValues(alpha: 0.35),
-          border: Border.all(
-            color: AppColors.forestGreen.withValues(alpha: 0.35),
-            width: 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: ClipOval(
-          child: Image.asset(
-            avatarAsset,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => const Icon(
-              Icons.person_rounded,
-              color: AppColors.forestGreen,
-              size: 28,
-            ),
           ),
         ),
       ),

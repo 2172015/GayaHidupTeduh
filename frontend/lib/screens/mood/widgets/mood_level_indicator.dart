@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/mood_level.dart';
+import '../../../widgets/common/pill.dart';
 
-/// Menampilkan 5 pil ekspresi ([MoodLevel]) dan skor rata-rata keseimbangan `1–10`.
+/// Menampilkan 5 [Pill] ekspresi ([MoodLevel]) dan skor rata-rata keseimbangan `1–10`.
 class MoodLevelIndicator extends StatelessWidget {
   /// Skor rata-rata keseimbangan seluruh dimensi (`1.0–10.0`).
   final double averageScore;
@@ -15,6 +16,7 @@ class MoodLevelIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final clampedAvg = averageScore.clamp(1.0, 10.0);
     final activeLevel = MoodLevel.fromScore(clampedAvg.round());
 
@@ -34,37 +36,36 @@ class MoodLevelIndicator extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? level.activeColor
-                            : const Color(0xFFD9D9D9),
-                        borderRadius: BorderRadius.circular(18),
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.12),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
-                            : null,
-                      ),
-                      alignment: Alignment.center,
-                      child: CustomPaint(
+                    Pill(
+                      height: 38,
+                      borderRadius: 19,
+                      padding: EdgeInsets.zero,
+                      centerContent: true,
+                      animate: true,
+                      backgroundColor: isSelected
+                          ? level.activeColor
+                          : const Color(0xFFD9D9D9),
+                      boxShadow: isSelected
+                          ? [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.12),
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
+                              ),
+                            ]
+                          : null,
+                      leading: CustomPaint(
                         size: const Size(24, 18),
                         painter: _MoodFacePainter(level: level, color: fgColor),
                       ),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 6),
                     Text(
                       level.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 11.5,
                         fontWeight: isSelected
                             ? FontWeight.w700
                             : FontWeight.w500,
@@ -77,22 +78,14 @@ class MoodLevelIndicator extends StatelessWidget {
             );
           }).toList(),
         ),
-        const SizedBox(height: 10),
-        const Text(
-          'Mood Level',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: AppColors.forestGreen,
-          ),
-        ),
+        const SizedBox(height: 12),
+        Text('Mood Level', style: textTheme.titleMedium),
         const SizedBox(height: 2),
         Text(
           'Rata-rata Keseimbangan: ${clampedAvg.toStringAsFixed(1)} / 10',
-          style: TextStyle(
-            fontSize: 12,
+          style: textTheme.bodySmall?.copyWith(
             fontWeight: FontWeight.w500,
-            color: AppColors.forestGreen.withValues(alpha: 0.8),
+            color: AppColors.forestGreen.withValues(alpha: 0.82),
           ),
         ),
       ],

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:gaya_hidup_teduh/screens/booking/book_session_date_screen.dart';
+import 'package:gaya_hidup_teduh/screens/booking/counselor_profile_screen.dart';
 import 'package:gaya_hidup_teduh/screens/counseling/counseling_screen.dart';
 import 'package:gaya_hidup_teduh/screens/profile/profile_screen.dart';
 import 'package:gaya_hidup_teduh/services/counseling_service.dart';
 import 'package:gaya_hidup_teduh/services/mood_service.dart';
 
+import '../../models/counselor.dart';
 import '../../models/mood_record.dart';
 import '../../screens/auth/login_screen.dart';
 import '../../screens/auth/register_screen.dart';
@@ -131,6 +133,42 @@ class AppNavigator {
       MaterialPageRoute<void>(
         builder: (_) => BookSessionDateScreen(
           userId: _currentUserId,
+          counselingService: service,
+        ),
+      ),
+    );
+  }
+
+  /// Membuka langsung profil konselor untuk tanggal hari ini dari Beranda,
+  /// dengan tombol kembali mengarah ke [BookSessionDateScreen].
+  static Future<void> toCounselorProfileFromHome(
+    BuildContext context, {
+    required Counselor counselor,
+    CounselingService? counselingService,
+  }) {
+    final service = (counselingService ?? MockCounselingService())..clearCart();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    Navigator.push<void>(
+      context,
+      PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => BookSessionDateScreen(
+          userId: _currentUserId,
+          counselingService: service,
+        ),
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+      ),
+    );
+
+    return Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => CounselorProfileScreen(
+          userId: _currentUserId,
+          counselor: counselor,
+          selectedDate: today,
           counselingService: service,
         ),
       ),

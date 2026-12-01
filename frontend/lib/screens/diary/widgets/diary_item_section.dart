@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/diary.dart';
 import '../../../models/diary_detail.dart';
+import '../../../widgets/common/pill.dart';
 import '../../../widgets/sections/default_section.dart';
 
 /// Bagian item halaman cerita selebar layar pada [DiaryScreen] dan [DiaryArchiveScreen].
@@ -112,27 +113,16 @@ class DiaryItemSection extends DefaultSection {
   }
 
   Widget _buildAspectChip(DiaryDetail detail, {required bool isScrollable}) {
-    final isFilled = detail.isFilled;
-
-    return Container(
+    return Pill(
+      label: detail.aspect.shortLabel,
+      backgroundColor: detail.isFilled ? AppColors.sand : AppColors.lightGray,
+      foregroundColor: AppColors.bodyText,
+      borderRadius: 12,
+      fontSize: 11.5,
+      centerContent: !isScrollable,
       padding: EdgeInsets.symmetric(
         horizontal: isScrollable ? 12 : 4,
         vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: isFilled ? AppColors.sand : AppColors.lightGray,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        detail.aspect.shortLabel,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          color: AppColors.bodyText,
-        ),
       ),
     );
   }

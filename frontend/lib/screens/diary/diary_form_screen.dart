@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../models/diary.dart';
 import '../../models/diary_aspect.dart';
 import '../../services/diary_service.dart';
+import '../../widgets/common/pill.dart';
 import '../../widgets/common/teduh_bottom_action_bar.dart';
 import '../../widgets/common/teduh_loading_overlay.dart';
 import '../../widgets/common/teduh_scaffold.dart';
@@ -486,35 +487,24 @@ class _DiaryFormScreenState extends State<DiaryFormScreen> {
   Widget _buildProgressPill(DiaryAspect aspect, {required bool isScrollable}) {
     final isFilled = _filledAspectIds.contains(aspect.aspectId);
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+    return Pill(
+      label: aspect.shortLabel,
+      backgroundColor: isFilled
+          ? AppColors.sageGreen
+          : AppColors.pureWhite.withValues(alpha: 0.12),
+      foregroundColor: isFilled
+          ? AppColors.forestGreen
+          : AppColors.pureWhite.withValues(alpha: 0.85),
+      borderColor: isFilled
+          ? AppColors.sageGreen
+          : AppColors.pureWhite.withValues(alpha: 0.22),
+      borderRadius: 12,
+      fontSize: 11.5,
+      centerContent: !isScrollable,
+      animate: true,
       padding: EdgeInsets.symmetric(
         horizontal: isScrollable ? 12 : 4,
         vertical: 6,
-      ),
-      decoration: BoxDecoration(
-        color: isFilled
-            ? AppColors.sageGreen
-            : AppColors.pureWhite.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isFilled
-              ? AppColors.sageGreen
-              : AppColors.pureWhite.withValues(alpha: 0.22),
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        aspect.shortLabel,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w600,
-          color: isFilled
-              ? AppColors.forestGreen
-              : AppColors.pureWhite.withValues(alpha: 0.85),
-        ),
       ),
     );
   }

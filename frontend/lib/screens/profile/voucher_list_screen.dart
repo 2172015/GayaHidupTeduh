@@ -198,7 +198,7 @@ class _VoucherListScreenState extends State<VoucherListScreen> {
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                         itemCount: displayedList.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 14),
+                        separatorBuilder: (_, _) => const SizedBox(height: 14),
                         itemBuilder: (context, index) {
                           final voucher = displayedList[index];
                           return VoucherTicketCard(

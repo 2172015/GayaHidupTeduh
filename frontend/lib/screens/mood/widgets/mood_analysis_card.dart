@@ -4,12 +4,14 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_text_theme.dart';
 import '../../../models/mood_record.dart';
 import '../../../services/mood_analysis_service.dart';
+import '../../../widgets/common/editorial_highlight.dart';
+import '../../../widgets/common/pill.dart';
+import '../../../widgets/sections/default_section.dart';
 
-/// Menampilkan hasil analisis check-in suasana hati langsung di atas latar
-/// layar ([AppColors.offWhite]) agar area bacaan teks lebih luas.
+/// Menampilkan hasil analisis check-in suasana hati menggunakan [DefaultSection],
+/// pemilih dimensi berbasis [Pill], dan sorotan [EditorialHighlight].
 class MoodAnalysisCard extends StatefulWidget {
   /// Catatan check-in yang sedang ditampilkan.
   final MoodRecord record;
@@ -40,6 +42,7 @@ class _MoodAnalysisCardState extends State<MoodAnalysisCard> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final analysis = widget.analysisService.analyzeRecord(widget.record);
     final level = analysis.overallLevel;
     final dimensionAnalyses = analysis.dimensionAnalyses;
@@ -62,148 +65,87 @@ class _MoodAnalysisCardState extends State<MoodAnalysisCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Bagian 1: Analisis Keseluruhan (Full-width single padding)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+        // Bagian 1: Analisis Keseluruhan
+        DefaultSection(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+          showBottomDivider: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    widget.record.formattedDate,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.mutedText,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: level.activeColor,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      '${level.label} • ${analysis.averageScore.toStringAsFixed(1)}/10',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: levelTextColor,
-                      ),
-                    ),
-                  ),
-                ],
+              Pill(
+                label:
+                    '${level.label} • ${analysis.averageScore.toStringAsFixed(1)}/10',
+                backgroundColor: level.activeColor,
+                foregroundColor: levelTextColor,
+                fontWeight: FontWeight.w700,
               ),
-              const SizedBox(height: 8),
-              Text(
-                analysis.headline,
-                style: AppTextTheme.cardTitle(fontSize: 17.5),
-              ),
+              const SizedBox(height: 10),
+              Text(analysis.headline, style: textTheme.titleMedium),
               const SizedBox(height: 6),
-              Text(
-                analysis.summary,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  height: 1.55,
-                  color: AppColors.bodyText,
-                ),
-              ),
+              Text(analysis.summary, style: textTheme.bodyMedium),
             ],
           ),
         ),
 
-        if (dimensionAnalyses.isNotEmpty &&
-            activeDimensionAnalysis != null) ...[
-          // Divider tipis pemisah sub-bagian analisis
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 18, 24, 16),
-            child: Divider(
-              height: 1,
-              thickness: 1,
-              color: AppColors.forestGreen.withValues(alpha: 0.12),
-            ),
-          ),
-
-          // Bagian 2: Analisis per Dimensi (Tanpa Card dalam Card)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              'Analisis per Dimensi',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: AppColors.forestGreen,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Chip Pemilih Dimensi (Edge-to-edge scroll agar tidak terpotong margin)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Row(
-              children: dimensionAnalyses.map((item) {
-                final isSelected =
-                    item.dimension.dimensionId ==
-                    activeDimensionAnalysis!.dimension.dimensionId;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(item.dimension.label),
-                    selected: isSelected,
-                    onSelected: (_) {
-                      setState(() {
-                        _selectedDimensionId = item.dimension.dimensionId;
-                      });
-                    },
-                    selectedColor: AppColors.forestGreen,
-                    backgroundColor: AppColors.pureWhite,
-                    showCheckmark: false,
-                    visualDensity: VisualDensity.compact,
-                    labelStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: isSelected
-                          ? AppColors.pureWhite
-                          : AppColors.forestGreen,
-                    ),
-                    side: BorderSide(
-                      color: AppColors.forestGreen.withValues(alpha: 0.25),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
+        // Bagian 2: Analisis per Dimensi (Pemilih berbasis Pill + EditorialHighlight)
+        if (dimensionAnalyses.isNotEmpty && activeDimensionAnalysis != null)
+          DefaultSection(
+            title: 'Analisis per Dimensi',
+            titleStyle: textTheme.titleMedium,
+            headerPadding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+            padding: const EdgeInsets.only(bottom: 20),
+            headerSpacing: 12,
+            showBottomDivider: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Baris Pill Pemilih Dimensi (Edge-to-edge scroll tanpa terpotong margin)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Row(
+                    children: dimensionAnalyses.map((item) {
+                      final isSelected =
+                          item.dimension.dimensionId ==
+                          activeDimensionAnalysis!.dimension.dimensionId;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Pill(
+                          label: item.dimension.label,
+                          backgroundColor: isSelected
+                              ? AppColors.forestGreen
+                              : AppColors.pureWhite,
+                          foregroundColor: isSelected
+                              ? AppColors.pureWhite
+                              : AppColors.forestGreen,
+                          borderColor: isSelected
+                              ? AppColors.forestGreen
+                              : AppColors.forestGreen.withValues(alpha: 0.25),
+                          borderRadius: 18,
+                          fontSize: 13,
+                          animate: true,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
+                          onTap: () {
+                            setState(() {
+                              _selectedDimensionId = item.dimension.dimensionId;
+                            });
+                          },
+                        ),
+                      );
+                    }).toList(),
                   ),
-                );
-              }).toList(),
-            ),
-          ),
-          const SizedBox(height: 14),
+                ),
+                const SizedBox(height: 16),
 
-          // Detail Analisis Dimensi dengan Garis Aksen Kiri (Editorial Left Bar)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    width: 3.5,
-                    decoration: BoxDecoration(
-                      color: activeDimensionAnalysis.dimension.barColorForScore(
-                        activeDimensionAnalysis.score,
-                      ),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
+                // Detail Analisis Dimensi dengan EditorialHighlight
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: EditorialHighlight(
+                    accentColor: activeDimensionAnalysis.dimension
+                        .barColorForScore(activeDimensionAnalysis.score),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -212,61 +154,50 @@ class _MoodAnalysisCardState extends State<MoodAnalysisCard> {
                             Expanded(
                               child: Text(
                                 activeDimensionAnalysis.headline,
-                                style: const TextStyle(
-                                  fontSize: 14.5,
+                                style: textTheme.bodyLarge?.copyWith(
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.forestGreen,
+                                  height: 1.35,
                                 ),
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Container(
+                            Pill(
+                              label:
+                                  'Level ${activeDimensionAnalysis.scoreRangeLabel}',
+                              backgroundColor: AppColors.sand.withValues(
+                                alpha: 0.7,
+                              ),
+                              foregroundColor: AppColors.bodyText,
+                              borderRadius: 10,
+                              fontSize: 11.5,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.sand.withValues(alpha: 0.6),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                'Level ${activeDimensionAnalysis.scoreRangeLabel}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.bodyText,
-                                ),
+                                horizontal: 9,
+                                vertical: 3,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 5),
-                        Text(
-                          activeDimensionAnalysis.insight,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            height: 1.5,
-                            color: AppColors.bodyText,
-                          ),
-                        ),
                         const SizedBox(height: 6),
                         Text(
+                          activeDimensionAnalysis.insight,
+                          style: textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
                           'Saran: ${activeDimensionAnalysis.suggestion}',
-                          style: const TextStyle(
-                            fontSize: 12.5,
+                          style: textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.w600,
-                            height: 1.45,
                             color: AppColors.forestGreen,
                           ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        ],
       ],
     );
   }

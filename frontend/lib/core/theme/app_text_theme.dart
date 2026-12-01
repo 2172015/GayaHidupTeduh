@@ -28,7 +28,7 @@ class AppTextTheme {
       /// Heading utama layar atau penanda urutan seperti `"Day #1"`.
       headlineMedium: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 24,
+        fontSize: 25,
         fontWeight: FontWeight.w700,
         height: 1.3,
         color: AppColors.forestGreen,
@@ -37,7 +37,7 @@ class AppTextTheme {
       /// Judul pada header bar dan judul bagian (*Section Header*).
       titleLarge: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 19,
+        fontSize: 20,
         fontWeight: FontWeight.w700,
         height: 1.35,
         color: AppColors.forestGreen,
@@ -46,7 +46,7 @@ class AppTextTheme {
       /// Judul item daftar, aspek refleksi, dan judul di dalam kartu.
       titleMedium: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 17,
+        fontSize: 18,
         fontWeight: FontWeight.w700,
         height: 1.35,
         color: AppColors.forestGreen,
@@ -55,7 +55,7 @@ class AppTextTheme {
       /// Subjudul pengantar di bawah judul utama layar.
       titleSmall: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 15,
+        fontSize: 15.5,
         fontWeight: FontWeight.w400,
         height: 1.45,
         color: AppColors.forestGreen,
@@ -64,7 +64,7 @@ class AppTextTheme {
       /// Teks bacaan utama berdurasi panjang (isi diary, catatan konselor, surat).
       bodyLarge: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 16,
+        fontSize: 16.5,
         fontWeight: FontWeight.w400,
         height: 1.65,
         color: AppColors.bodyText,
@@ -73,7 +73,7 @@ class AppTextTheme {
       /// Teks paragraf standar, pertanyaan pemandu saat menulis, dan ringkasan konten.
       bodyMedium: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 14.5,
+        fontSize: 15,
         fontWeight: FontWeight.w400,
         height: 1.5,
         color: AppColors.bodyText,
@@ -82,9 +82,9 @@ class AppTextTheme {
       /// Teks metadata, waktu pembaruan, dan keterangan ringkas.
       bodySmall: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: FontWeight.w400,
-        height: 1.4,
+        height: 1.45,
         color: AppColors.bodyText,
       ),
 
@@ -99,7 +99,7 @@ class AppTextTheme {
       /// Teks pertanyaan pemandu ringkas pada mode baca (detail diary / profil).
       labelMedium: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 12.5,
+        fontSize: 13.5,
         fontWeight: FontWeight.w400,
         height: 1.4,
         color: AppColors.bodyText,
@@ -108,7 +108,7 @@ class AppTextTheme {
       /// Teks penghitung karakter (*counter*) dan label pill mikro.
       labelSmall: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 11.5,
+        fontSize: 12.5,
         fontWeight: FontWeight.w500,
         height: 1.3,
         color: AppColors.mutedText,
@@ -118,7 +118,7 @@ class AppTextTheme {
 
   /// Mengembalikan gaya judul kartu dengan default [AppColors.forestGreen]
   /// yang dapat di-override melalui parameter [color] atau [fontSize].
-  static TextStyle cardTitle({Color? color, double fontSize = 17}) {
+  static TextStyle cardTitle({Color? color, double fontSize = 18}) {
     return TextStyle(
       fontFamily: fontFamily,
       fontSize: fontSize,
@@ -129,7 +129,7 @@ class AppTextTheme {
 
   /// Mengembalikan gaya subjudul kartu dengan default [AppColors.bodyText]
   /// yang dapat di-override melalui parameter [color] atau [fontSize].
-  static TextStyle cardSubtitle({Color? color, double fontSize = 13.5}) {
+  static TextStyle cardSubtitle({Color? color, double fontSize = 14}) {
     return TextStyle(
       fontFamily: fontFamily,
       fontSize: fontSize,

@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../models/diary.dart';
 import '../../models/diary_detail.dart';
 import '../../services/diary_service.dart';
+import '../../widgets/common/pill.dart';
 import '../../widgets/common/teduh_bottom_action_bar.dart';
 import '../../widgets/common/teduh_confirm_dialog.dart';
 import '../../widgets/common/teduh_loading_overlay.dart';
@@ -207,7 +208,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                                   ),
                                 ],
                                 statusPills: [
-                                  TeduhStatusPill(
+                                  Pill(
                                     icon: Icons.check_circle_outline_rounded,
                                     label:
                                         '${filledEntries.length}/${indexedDetails.length} Aspek Terisi',
@@ -220,7 +221,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                                         ? AppColors.bodyText
                                         : AppColors.pureWhite,
                                   ),
-                                  TeduhStatusPill(
+                                  Pill(
                                     icon: canEdit
                                         ? Icons.edit_outlined
                                         : Icons.lock_clock_outlined,
