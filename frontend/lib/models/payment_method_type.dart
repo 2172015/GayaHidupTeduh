@@ -19,4 +19,6 @@ enum PaymentMethodType {
     required this.subtitle,
     required this.logoAsset,
   });
+
+  String get label => title;
 }

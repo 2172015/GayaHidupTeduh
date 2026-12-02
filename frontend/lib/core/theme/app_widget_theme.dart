@@ -34,7 +34,7 @@ class AppWidgetTheme {
         foregroundColor: AppColors.forestGreen,
         elevation: 0,
         minimumSize: const Size(double.infinity, 52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
         textStyle: const TextStyle(
           fontFamily: AppTextTheme.fontFamily,
           fontSize: 16,
@@ -51,7 +51,7 @@ class AppWidgetTheme {
         backgroundColor: AppColors.pureWhite,
         foregroundColor: AppColors.forestGreen,
         side: const BorderSide(color: AppColors.forestGreen, width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         textStyle: const TextStyle(
           fontFamily: AppTextTheme.fontFamily,
           fontSize: 15,
@@ -61,31 +61,40 @@ class AppWidgetTheme {
     );
   }
 
-  /// Tema kolom input teks standar berbentuk *pill* dengan validasi [AppColors.errorRed].
+  /// Tema kolom input teks standar bersudut `18` dengan aksen [AppColors.forestGreen].
   static InputDecorationTheme get inputDecorationTheme {
     return InputDecorationTheme(
       filled: true,
       fillColor: AppColors.pureWhite,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      hintStyle: TextStyle(
-        color: AppColors.forestGreen.withValues(alpha: 0.45),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      errorMaxLines: 2,
+      errorStyle: const TextStyle(
+        color: AppColors.errorRed,
+        fontSize: 11.5,
+        height: 1.25,
+      ),
+      hintStyle: const TextStyle(
+        color: AppColors.mutedText,
         fontSize: 14,
         fontWeight: FontWeight.w400,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(30),
-        borderSide: const BorderSide(color: AppColors.lightGray, width: 1.2),
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide(
+          color: AppColors.forestGreen.withValues(alpha: 0.35),
+          width: 1.2,
+        ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: AppColors.forestGreen, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: AppColors.errorRed, width: 1.2),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: AppColors.errorRed, width: 1.6),
       ),
     );

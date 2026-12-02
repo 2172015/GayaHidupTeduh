@@ -1,3 +1,6 @@
+/// Halaman pembaruan username pengguna.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -5,6 +8,11 @@ import '../../models/user_profile.dart';
 import '../../services/profile_service.dart';
 import '../../widgets/common/teduh_bottom_action_bar.dart';
 import '../../widgets/common/teduh_loading_overlay.dart';
+import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/inputs/teduh_text_field.dart';
+import '../../widgets/sections/default_hero_section.dart';
+import '../../widgets/sections/default_section.dart';
 
 class ChangeUsernameScreen extends StatefulWidget {
   final UserProfile profile;
@@ -21,6 +29,8 @@ class ChangeUsernameScreen extends StatefulWidget {
 }
 
 class _ChangeUsernameScreenState extends State<ChangeUsernameScreen> {
+  static const int _maxUsernameLength = 24;
+
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _usernameController;
   bool _isSaving = false;
@@ -89,159 +99,76 @@ class _ChangeUsernameScreenState extends State<ChangeUsernameScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return TeduhLoadingOverlay(
       isLoading: _isSaving,
       message: 'Memperbarui username...',
-      child: Scaffold(
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0.0, 0.48, 1.0],
-              colors: [
-                AppColors.offWhite,
-                AppColors.offWhite,
-                Color(0xFF9AB08A),
-              ],
+      child: TeduhScaffold(
+        backgroundColor: AppColors.forestGreen,
+        useGradient: false,
+        safeAreaTop: false,
+        bottomActionBar: TeduhBottomActionBar.primary(
+          label: 'Simpan Username',
+          isDisabled: _isSaving,
+          onPressed: _saveUsername,
+        ),
+        body: Column(
+          children: [
+            const TeduhScrollHeader(
+              title: 'Ubah Username',
+              scrollProgress: 1.0,
+              showBackButton: true,
+              initialBackgroundColor: AppColors.forestGreen,
+              scrolledBackgroundColor: AppColors.forestGreen,
             ),
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 24, 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: AppColors.forestGreen,
-                          size: 20,
-                        ),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      const Expanded(
-                        child: Text(
-                          'Ubah Username',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.forestGreen,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 28),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                    child: Form(
-                      key: _formKey,
+            DefaultHeroSection(
+              backgroundColor: AppColors.forestGreen,
+              title: 'Ubah Username',
+              titleStyle: textTheme.displaySmall,
+              subtitle: 'Gunakan minimal 4 karakter tanpa spasi sebagai identitas unikmu di Gaya Hidup Teduh.',
+            ),
+            Expanded(
+              child: ColoredBox(
+                color: AppColors.warmIvory,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: Form(
+                    key: _formKey,
+                    child: DefaultSection(
+                      padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Username digunakan sebagai identitas unikmu di Gaya Hidup Teduh. Gunakan minimal 4 karakter tanpa spasi.',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              height: 1.45,
-                              color: Color(0xFF383329),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: AppColors.offWhite,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: AppColors.forestGreen.withValues(
-                                  alpha: 0.3,
-                                ),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4, bottom: 8),
+                            child: Text(
+                              'Username Baru',
+                              style: textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.forestGreen,
                               ),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Username Baru',
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.forestGreen,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                TextFormField(
-                                  controller: _usernameController,
-                                  validator: _validateUsername,
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    color: Color(0xFF1E1E1E),
-                                  ),
-                                  decoration: InputDecoration(
-                                    prefixText: '@ ',
-                                    prefixStyle: const TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.forestGreen,
-                                    ),
-                                    hintText: 'username_baru',
-                                    filled: true,
-                                    fillColor: AppColors.pureWhite,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 13,
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(24),
-                                      borderSide: BorderSide(
-                                        color: AppColors.forestGreen.withValues(
-                                          alpha: 0.5,
-                                        ),
-                                      ),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(24),
-                                      borderSide: BorderSide(
-                                        color: AppColors.forestGreen.withValues(
-                                          alpha: 0.5,
-                                        ),
-                                      ),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(24),
-                                      borderSide: const BorderSide(
-                                        color: AppColors.forestGreen,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          ),
+                          TeduhTextField(
+                            controller: _usernameController,
+                            hintText: 'username_baru',
+                            maxLength: _maxUsernameLength,
+                            prefixText: '@ ',
+                            prefixStyle: textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.forestGreen,
                             ),
+                            validator: _validateUsername,
                           ),
                         ],
                       ),
                     ),
                   ),
                 ),
-                TeduhBottomActionBar.primary(
-                  label: 'Simpan Username',
-                  isDisabled: _isSaving,
-                  onPressed: _saveUsername,
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

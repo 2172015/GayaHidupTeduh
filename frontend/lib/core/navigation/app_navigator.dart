@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:gaya_hidup_teduh/screens/booking/book_session_date_screen.dart';
+// Ganti import book_session_date_screen.dart dengan:
+import 'package:gaya_hidup_teduh/screens/booking/counselor_list_screen.dart';
 import 'package:gaya_hidup_teduh/screens/booking/counselor_profile_screen.dart';
 import 'package:gaya_hidup_teduh/screens/counseling/counseling_screen.dart';
 import 'package:gaya_hidup_teduh/screens/profile/profile_screen.dart';
@@ -131,7 +132,7 @@ class AppNavigator {
     return Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => BookSessionDateScreen(
+        builder: (_) => CounselorListScreen(
           userId: _currentUserId,
           counselingService: service,
         ),
@@ -139,22 +140,22 @@ class AppNavigator {
     );
   }
 
-  /// Membuka langsung profil konselor untuk tanggal hari ini dari Beranda,
-  /// dengan tombol kembali mengarah ke [BookSessionDateScreen].
+  /// Membuka langsung profil konselor untuk tanggal terawal (+24 jam) dari Beranda,
+  /// dengan tombol kembali mengarah ke [CounselorListScreen].
   static Future<void> toCounselorProfileFromHome(
     BuildContext context, {
     required Counselor counselor,
     CounselingService? counselingService,
   }) {
     final service = (counselingService ?? MockCounselingService())..clearCart();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final earliestDate = Counselor.earliestBookableDate();
 
     Navigator.push<void>(
       context,
       PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => BookSessionDateScreen(
+        pageBuilder: (_, _, _) => CounselorListScreen(
           userId: _currentUserId,
+          initialDate: earliestDate,
           counselingService: service,
         ),
         transitionDuration: Duration.zero,
@@ -168,7 +169,7 @@ class AppNavigator {
         builder: (_) => CounselorProfileScreen(
           userId: _currentUserId,
           counselor: counselor,
-          selectedDate: today,
+          selectedDate: earliestDate,
           counselingService: service,
         ),
       ),

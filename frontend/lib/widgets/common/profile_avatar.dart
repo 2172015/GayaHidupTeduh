@@ -1,70 +1,107 @@
-/// Komponen avatar foto profil melingkar standar untuk header aplikasi.
+/// Komponen avatar profil melingkar standar lintas halaman.
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 
-/// Menampilkan foto profil melingkar dengan bingkai dan bayangan lembut.
+/// Menampilkan foto profil atau ikon pengguna di dalam bingkai melingkar
+/// dengan opsi [badge] penanda aksi di sudut kanan bawah.
 class ProfileAvatar extends StatelessWidget {
-  /// Path aset foto profil pengguna.
-  final String avatarAsset;
+  /// Prefix nilai aset untuk foto unggahan sementara berbasis ikon pengguna.
+  static const String customIconPrefix = 'custom_user_icon';
 
-  /// Diameter lingkaran avatar (default `46`).
+  /// Path aset gambar avatar.
+  final String? avatarAsset;
+
+  /// Diameter lingkaran avatar.
   final double size;
 
-  /// Warna garis tepi lingkaran (default [AppColors.forestGreen] transparan).
-  final Color? borderColor;
+  /// Warna garis tepi lingkaran.
+  final Color borderColor;
 
-  /// Ketebalan garis tepi lingkaran (default `1.8`).
+  /// Ketebalan garis tepi lingkaran.
   final double borderWidth;
 
-  /// Aksi ketika avatar diketuk.
+  /// Warna latar lingkaran saat ikon fallback ditampilkan.
+  final Color backgroundColor;
+
+  /// Widget lencana kecil opsional di sudut kanan bawah (misalnya ikon kamera).
+  final Widget? badge;
+
+  /// Callback opsional ketika avatar diketuk.
   final VoidCallback? onTap;
 
   const ProfileAvatar({
     super.key,
-    this.avatarAsset = 'assets/images/profilepicture/male_1.jpg',
-    this.size = 46,
-    this.borderColor,
-    this.borderWidth = 1.8,
+    required this.avatarAsset,
+    this.size = 44,
+    this.borderColor = AppColors.forestGreen,
+    this.borderWidth = 1.5,
+    this.backgroundColor = AppColors.softMint,
+    this.badge,
     this.onTap,
   });
 
+  bool get _useFallbackUserIcon {
+    final value = avatarAsset?.trim() ?? '';
+    return value.isEmpty || value.startsWith(customIconPrefix);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final avatar = Container(
+    final fallbackIcon = Icon(
+      Icons.person_rounded,
+      size: size * 0.54,
+      color: AppColors.forestGreen,
+    );
+
+    Widget avatar = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: AppColors.sageGreen.withValues(alpha: 0.35),
-        border: Border.all(
-          color: borderColor ?? AppColors.forestGreen.withValues(alpha: 0.35),
-          width: borderWidth,
-        ),
+        color: backgroundColor,
+        border: borderWidth > 0
+            ? Border.all(color: borderColor, width: borderWidth)
+            : null,
         boxShadow: [
           BoxShadow(
-            color: AppColors.black.withValues(alpha: 0.16),
+            color: AppColors.black.withValues(alpha: 0.10),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
         ],
       ),
       child: ClipOval(
-        child: Image.asset(
-          avatarAsset,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => Icon(
-            Icons.person_rounded,
-            color: AppColors.forestGreen,
-            size: size * 0.55,
-          ),
-        ),
+        child: _useFallbackUserIcon
+            ? Center(child: fallbackIcon)
+            : Image.asset(
+                avatarAsset!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Center(child: fallbackIcon),
+              ),
       ),
     );
 
-    if (onTap == null) return avatar;
-    return GestureDetector(onTap: onTap, child: avatar);
+    if (badge != null) {
+      avatar = Stack(
+        clipBehavior: Clip.none,
+        children: [
+          avatar,
+          Positioned(bottom: 0, right: 0, child: badge!),
+        ],
+      );
+    }
+
+    if (onTap != null) {
+      avatar = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: avatar,
+      );
+    }
+
+    return avatar;
   }
 }

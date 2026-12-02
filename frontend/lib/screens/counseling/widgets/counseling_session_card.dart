@@ -1,140 +1,109 @@
+/// Kartu ringkasan satu sesi konseling yang mewarisi [DefaultCard].
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/counseling_booking.dart';
+import '../../../widgets/cards/default_card.dart';
+import '../../../widgets/common/pill.dart';
+import '../../../widgets/common/profile_avatar.dart';
 
-class CounselingSessionCard extends StatelessWidget {
+/// Menampilkan kartu satu sesi konseling dengan [ProfileAvatar], jadwal sesi,
+/// serta lencana status [Pill].
+class CounselingSessionCard extends DefaultCard {
+  /// Data pemesanan sesi konseling yang ditampilkan.
   final CounselingBooking booking;
-  final VoidCallback onTap;
 
   const CounselingSessionCard({
     super.key,
     required this.booking,
-    required this.onTap,
-  });
+    required VoidCallback super.onTap,
+    super.margin,
+  }) : super(
+         backgroundColor: AppColors.pureWhite,
+         borderRadius: 18,
+         padding: const EdgeInsets.all(14),
+       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildCardBody(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final slot = booking.primaryItem;
     final counselor = slot.counselor;
     final status = booking.status;
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: AppColors.offWhite,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.forestGreen.withValues(alpha: 0.16),
+    return Row(
+      children: [
+        ProfileAvatar(
+          avatarAsset: counselor.avatarAsset,
+          size: 56,
+          borderWidth: 1.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          splashColor: AppColors.sageGreen.withValues(alpha: 0.2),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                // Avatar dengan fallback placeholder
-                Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.sageGreen.withValues(alpha: 0.35),
-                  ),
-                  child: ClipOval(
-                    child: Image.asset(
-                      counselor.avatarAsset,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const Icon(
-                        Icons.person_rounded,
-                        size: 32,
-                        color: AppColors.forestGreen,
-                      ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                counselor.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleMedium?.copyWith(fontSize: 16.5),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                counselor.role,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  color: AppColors.mutedText,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 14,
+                          color: AppColors.forestGreen.withValues(alpha: 0.75),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            slot.formattedShortDateTime,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.bodyText,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 14),
-
-                // Detail Sesi
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        counselor.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.forestGreen,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        counselor.role,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: Color(0xFF383329),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              slot.formattedShortDateTime,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF383329),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: status.backgroundColor,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              status.label,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: status.textColor,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                  const SizedBox(width: 8),
+                  Pill(
+                    label: status.label,
+                    backgroundColor: status.backgroundColor,
+                    foregroundColor: status.textColor,
+                    borderRadius: 12,
+                    fontSize: 11.5,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
-      ),
+      ],
     );
   }
 }

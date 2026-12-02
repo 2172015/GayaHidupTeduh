@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../core/theme/app_colors.dart';
 
 class TeduhTextField extends StatefulWidget {
@@ -13,8 +14,14 @@ class TeduhTextField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onFieldSubmitted;
   final Widget? prefixIcon;
+  final String? prefixText;
+  final TextStyle? prefixStyle;
   final Widget? suffixIcon;
   final int maxLines;
+  final int? maxLength;
+  final int? errorMaxLines;
+  final Color? fillColor;
+  final double? borderRadius;
 
   const TeduhTextField({
     super.key,
@@ -28,8 +35,14 @@ class TeduhTextField extends StatefulWidget {
     this.onChanged,
     this.onFieldSubmitted,
     this.prefixIcon,
+    this.prefixText,
+    this.prefixStyle,
     this.suffixIcon,
     this.maxLines = 1,
+    this.maxLength,
+    this.errorMaxLines,
+    this.fillColor,
+    this.borderRadius,
   });
 
   @override
@@ -45,31 +58,63 @@ class _TeduhTextFieldState extends State<TeduhTextField> {
     _obscureText = widget.isPassword;
   }
 
+  OutlineInputBorder? _buildCustomBorder(Color color, double width) {
+    if (widget.borderRadius == null) return null;
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(widget.borderRadius!),
+      borderSide: BorderSide(color: color, width: width),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final effectiveFormatters = <TextInputFormatter>[
+      ...?widget.inputFormatters,
+      if (widget.maxLength != null)
+        LengthLimitingTextInputFormatter(widget.maxLength!),
+    ];
+
     return TextFormField(
       controller: widget.controller,
       obscureText: _obscureText,
       keyboardType: widget.keyboardType,
       textCapitalization: widget.textCapitalization,
-      inputFormatters: widget.inputFormatters,
+      inputFormatters: effectiveFormatters.isEmpty ? null : effectiveFormatters,
       validator: widget.validator,
       onChanged: widget.onChanged,
       onFieldSubmitted: widget.onFieldSubmitted,
       maxLines: widget.isPassword ? 1 : widget.maxLines,
+      maxLength: widget.maxLength,
+      buildCounter: widget.maxLength != null
+          ? (_, {required currentLength, required isFocused, maxLength}) =>
+                const SizedBox.shrink()
+          : null,
       autovalidateMode: AutovalidateMode.onUserInteraction,
+      style: Theme.of(context).textTheme.bodyMedium,
       decoration: InputDecoration(
         hintText: widget.hintText,
+        errorMaxLines: widget.errorMaxLines,
+        filled: widget.fillColor != null ? true : null,
+        fillColor: widget.fillColor,
         prefixIcon: widget.prefixIcon,
+        prefixText: widget.prefixText,
+        prefixStyle: widget.prefixStyle,
+        enabledBorder: _buildCustomBorder(
+          AppColors.forestGreen.withValues(alpha: 0.35),
+          1.2,
+        ),
+        focusedBorder: _buildCustomBorder(AppColors.forestGreen, 1.5),
+        errorBorder: _buildCustomBorder(AppColors.errorRed, 1.2),
+        focusedErrorBorder: _buildCustomBorder(AppColors.errorRed, 1.6),
         suffixIcon: widget.isPassword
             ? Padding(
-                padding: const EdgeInsets.only(right: 8.0),
+                padding: const EdgeInsets.only(right: 6.0),
                 child: IconButton(
                   icon: Icon(
                     _obscureText
                         ? Icons.visibility_off_outlined
                         : Icons.visibility_outlined,
-                    color: AppColors.forestGreen.withValues(alpha: 0.5),
+                    color: AppColors.forestGreen.withValues(alpha: 0.6),
                     size: 20,
                   ),
                   onPressed: () => setState(() => _obscureText = !_obscureText),

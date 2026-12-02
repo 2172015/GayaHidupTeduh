@@ -5,12 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 
-/// Strip pemilih tanggal 5 hari berurutan dengan judul bulan-tahun serta
-/// tombol navigasi kiri-kanan.
-///
-/// Mendukung pembatasan tanggal lampau ([allowPastDates]) maupun tanggal
-/// mendatang ([allowFutureDates]) sehingga dapat digunakan baik pada
-/// **Riwayat Mood** maupun **Penjadwalan Konseling**.
+/// Strip pemilih tanggal 5 hari berurutan dengan judul bulan-tahun,
+/// tombol pemilih kalender penuh opsional, serta navigasi kiri-kanan.
 class WeekCalendarStrip extends StatelessWidget {
   /// Tanggal yang sedang dipilih pengguna.
   final DateTime selectedDate;
@@ -23,6 +19,15 @@ class WeekCalendarStrip extends StatelessWidget {
 
   /// Gaya teks kustom untuk judul bulan dan tahun (default `textTheme.titleMedium`).
   final TextStyle? titleStyle;
+
+  /// Callback opsional untuk menampilkan tombol ikon kalender penuh di sebelah judul bulan-tahun.
+  final VoidCallback? onCalendarPickerPressed;
+
+  /// Batas tanggal paling awal yang dapat dipilih (inklusif).
+  final DateTime? minDate;
+
+  /// Batas tanggal paling akhir yang dapat dipilih (inklusif).
+  final DateTime? maxDate;
 
   /// Mengizinkan pemilihan tanggal setelah hari ini (default `true`).
   final bool allowFutureDates;
@@ -42,6 +47,9 @@ class WeekCalendarStrip extends StatelessWidget {
     required this.onDateSelected,
     this.showMonthYearTitle = true,
     this.titleStyle,
+    this.onCalendarPickerPressed,
+    this.minDate,
+    this.maxDate,
     this.allowFutureDates = true,
     this.allowPastDates = true,
     this.visibleDays = 5,
@@ -89,6 +97,8 @@ class WeekCalendarStrip extends StatelessWidget {
   bool _isDateEnabled(DateTime day, DateTime today) {
     if (!allowFutureDates && day.isAfter(today)) return false;
     if (!allowPastDates && day.isBefore(today)) return false;
+    if (minDate != null && day.isBefore(_normalize(minDate!))) return false;
+    if (maxDate != null && day.isAfter(_normalize(maxDate!))) return false;
     return true;
   }
 
@@ -121,10 +131,54 @@ class WeekCalendarStrip extends StatelessWidget {
         children: [
           if (showMonthYearTitle)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-              child: Text(
-                _formatMonthYear(normalizedSelected),
-                style: titleStyle ?? textTheme.titleMedium,
+              padding: const EdgeInsets.fromLTRB(12, 0, 8, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _formatMonthYear(normalizedSelected),
+                      style: titleStyle ?? textTheme.titleMedium,
+                    ),
+                  ),
+                  if (onCalendarPickerPressed != null)
+                    InkWell(
+                      onTap: onCalendarPickerPressed,
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.pureWhite,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.forestGreen.withValues(
+                              alpha: 0.25,
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.calendar_month_outlined,
+                              size: 16,
+                              color: AppColors.forestGreen,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Kalender',
+                              style: textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.forestGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           Row(

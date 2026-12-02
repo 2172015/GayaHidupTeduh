@@ -1,11 +1,20 @@
+/// Halaman penyuntingan profil dan pemilihan avatar preset pengguna.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/form_validator.dart';
 import '../../models/user_gender.dart';
 import '../../models/user_profile.dart';
 import '../../services/profile_service.dart';
 import '../../widgets/common/teduh_bottom_action_bar.dart';
 import '../../widgets/common/teduh_loading_overlay.dart';
+import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/inputs/teduh_phone_field.dart';
+import '../../widgets/inputs/teduh_text_field.dart';
+import '../../widgets/sections/default_section.dart';
 import 'widgets/avatar_preset_selector.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -23,12 +32,18 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
+  static const int _maxFirstNameLength = 30;
+  static const int _maxLastNameLength = 30;
+  static const int _maxPhoneDigits = TeduhPhoneField.defaultMaxDigits;
+  static const int _maxBioLength = 120;
+
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _firstNameController;
   late final TextEditingController _lastNameController;
   late final TextEditingController _phoneController;
   late final TextEditingController _bioController;
 
+  late String _selectedCountryCode;
   late UserGender _selectedGender;
   late String _selectedAvatar;
   bool _isSaving = false;
@@ -36,18 +51,53 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _firstNameController = TextEditingController(
-      text: widget.profile.firstName,
+    final parsedPhone = TeduhPhoneField.splitPhoneNumber(
+      widget.profile.phoneNumber,
     );
-    _lastNameController = TextEditingController(text: widget.profile.lastName);
-    _phoneController = TextEditingController(text: widget.profile.phoneNumber);
-    _bioController = TextEditingController(text: widget.profile.description);
+    _selectedCountryCode = parsedPhone.dialCode;
+
+    _firstNameController = TextEditingController(
+      text: _clampInitial(widget.profile.firstName, _maxFirstNameLength),
+    );
+    _lastNameController = TextEditingController(
+      text: _clampInitial(widget.profile.lastName, _maxLastNameLength),
+    );
+    _phoneController = TextEditingController(
+      text: _clampInitial(parsedPhone.localNumber, _maxPhoneDigits),
+    );
+    _bioController = TextEditingController(
+      text: _clampInitial(widget.profile.description, _maxBioLength),
+    );
     _selectedGender = widget.profile.gender;
     _selectedAvatar = widget.profile.avatarAsset;
+
+    _firstNameController.addListener(_onFormFieldChanged);
+    _lastNameController.addListener(_onFormFieldChanged);
+    _phoneController.addListener(_onFormFieldChanged);
+    _bioController.addListener(_onFormFieldChanged);
+  }
+
+  String _clampInitial(String value, int maxLength) {
+    if (value.length <= maxLength) return value;
+    return value.substring(0, maxLength);
+  }
+
+  String _clampTrimmed(String value, int maxLength) {
+    final trimmed = value.trim();
+    if (trimmed.length <= maxLength) return trimmed;
+    return trimmed.substring(0, maxLength);
+  }
+
+  void _onFormFieldChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _firstNameController.removeListener(_onFormFieldChanged);
+    _lastNameController.removeListener(_onFormFieldChanged);
+    _phoneController.removeListener(_onFormFieldChanged);
+    _bioController.removeListener(_onFormFieldChanged);
     _firstNameController.dispose();
     _lastNameController.dispose();
     _phoneController.dispose();
@@ -75,11 +125,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _isSaving = true);
     final updated = await widget.profileService.updateProfile(
       widget.profile.copyWith(
-        firstName: _firstNameController.text.trim(),
-        lastName: _lastNameController.text.trim(),
-        phoneNumber: _phoneController.text.trim(),
+        firstName: _clampTrimmed(
+          _firstNameController.text,
+          _maxFirstNameLength,
+        ),
+        lastName: _clampTrimmed(_lastNameController.text, _maxLastNameLength),
+        phoneNumber: TeduhPhoneField.formatPhoneNumber(
+          _selectedCountryCode,
+          _clampTrimmed(_phoneController.text, _maxPhoneDigits),
+        ),
         gender: _selectedGender,
-        description: _bioController.text.trim(),
+        description: _clampTrimmed(_bioController.text, _maxBioLength),
         avatarAsset: _selectedAvatar,
       ),
     );
@@ -96,199 +152,189 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return TeduhLoadingOverlay(
       isLoading: _isSaving,
       message: 'Menyimpan profil...',
-      child: Scaffold(
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0.0, 0.48, 1.0],
-              colors: [
-                AppColors.offWhite,
-                AppColors.offWhite,
-                Color(0xFF9AB08A),
-              ],
+      child: TeduhScaffold(
+        backgroundColor: AppColors.forestGreen,
+        useGradient: false,
+        safeAreaTop: false,
+        bottomActionBar: TeduhBottomActionBar.primary(
+          label: 'Save Changes',
+          isDisabled: _isSaving,
+          onPressed: _saveChanges,
+        ),
+        body: Column(
+          children: [
+            const TeduhScrollHeader(
+              title: 'Edit Profile',
+              scrollProgress: 1.0,
+              showBackButton: true,
+              initialBackgroundColor: AppColors.forestGreen,
+              scrolledBackgroundColor: AppColors.forestGreen,
             ),
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                // Header
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 24, 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: AppColors.forestGreen,
-                          size: 20,
-                        ),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      const Expanded(
-                        child: Text(
-                          'Edit Profile',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.forestGreen,
+            Expanded(
+              child: ColoredBox(
+                color: AppColors.warmIvory,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 28),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      children: [
+                        DefaultSection(
+                          padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+                          showBottomDivider: true,
+                          child: Center(
+                            child: AvatarPresetSelector(
+                              selectedGender: _selectedGender,
+                              selectedAvatarAsset: _selectedAvatar,
+                              onAvatarSelected: (asset) =>
+                                  setState(() => _selectedAvatar = asset),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 28),
-                    ],
-                  ),
-                ),
-
-                // Form Scrollable
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 10, 24, 24),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        children: [
-                          AvatarPresetSelector(
-                            selectedGender: _selectedGender,
-                            selectedAvatarAsset: _selectedAvatar,
-                            onAvatarSelected: (asset) =>
-                                setState(() => _selectedAvatar = asset),
-                          ),
-                          const SizedBox(height: 20),
-
-                          // Container Form Utama
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: AppColors.offWhite,
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(
-                                color: AppColors.forestGreen.withValues(
-                                  alpha: 0.35,
+                        DefaultSection(
+                          title: 'Informasi Pribadi',
+                          titleStyle: textTheme.titleLarge,
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+                          headerSpacing: 14,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildLabelWithCounter(
+                                textTheme: textTheme,
+                                label: 'Nama Depan',
+                                currentLength: _firstNameController.text.length,
+                                maxLength: _maxFirstNameLength,
+                              ),
+                              TeduhTextField(
+                                controller: _firstNameController,
+                                hintText: 'Masukkan nama depan',
+                                maxLength: _maxFirstNameLength,
+                                textCapitalization: TextCapitalization.words,
+                                validator: (val) => FormValidator.validateName(
+                                  val,
+                                  fieldName: 'Nama Depan',
                                 ),
                               ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildLabel('Nama Depan'),
-                                _buildRoundedTextField(
-                                  controller: _firstNameController,
-                                  hint: 'Masukkan nama depan',
-                                  validator: (val) =>
-                                      (val == null || val.trim().isEmpty)
-                                      ? 'Nama depan wajib diisi'
-                                      : null,
-                                ),
-                                const SizedBox(height: 14),
+                              const SizedBox(height: 14),
 
-                                _buildLabel('Nama Belakang'),
-                                _buildRoundedTextField(
-                                  controller: _lastNameController,
-                                  hint: 'Masukkan nama belakang',
-                                  validator: (val) =>
-                                      (val == null || val.trim().isEmpty)
-                                      ? 'Nama belakang wajib diisi'
-                                      : null,
+                              _buildLabelWithCounter(
+                                textTheme: textTheme,
+                                label: 'Nama Belakang',
+                                currentLength: _lastNameController.text.length,
+                                maxLength: _maxLastNameLength,
+                              ),
+                              TeduhTextField(
+                                controller: _lastNameController,
+                                hintText: 'Masukkan nama belakang',
+                                maxLength: _maxLastNameLength,
+                                textCapitalization: TextCapitalization.words,
+                                validator: (val) => FormValidator.validateName(
+                                  val,
+                                  fieldName: 'Nama Belakang',
                                 ),
-                                const SizedBox(height: 14),
+                              ),
+                              const SizedBox(height: 14),
 
-                                _buildLabel('Nomor Telepon'),
-                                _buildRoundedTextField(
-                                  controller: _phoneController,
-                                  hint: '+62 812-3456-7890',
-                                  keyboardType: TextInputType.phone,
-                                  validator: (val) =>
-                                      (val == null || val.trim().length < 8)
-                                      ? 'Nomor telepon tidak valid'
-                                      : null,
+                              _buildLabelWithCounter(
+                                textTheme: textTheme,
+                                label: 'Nomor Telepon',
+                                currentLength: _phoneController.text.length,
+                                maxLength: _maxPhoneDigits,
+                              ),
+                              TeduhPhoneField(
+                                controller: _phoneController,
+                                initialCountryCode: _selectedCountryCode,
+                                maxLength: _maxPhoneDigits,
+                                onCountryCodeChanged: (code) =>
+                                    _selectedCountryCode = code,
+                              ),
+                              const SizedBox(height: 14),
+
+                              _buildLabel(textTheme, 'Jenis Kelamin'),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 2,
                                 ),
-                                const SizedBox(height: 14),
-
-                                _buildLabel('Jenis Kelamin'),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.offWhite,
-                                    borderRadius: BorderRadius.circular(24),
-                                    border: Border.all(
-                                      color: AppColors.forestGreen.withValues(
-                                        alpha: 0.55,
-                                      ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.pureWhite,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: AppColors.forestGreen.withValues(
+                                      alpha: 0.35,
                                     ),
+                                    width: 1.2,
                                   ),
-                                  child: DropdownButtonHideUnderline(
-                                    child: DropdownButton<UserGender>(
-                                      value: _selectedGender,
-                                      isExpanded: true,
-                                      dropdownColor: AppColors.offWhite,
-                                      icon: const Icon(
-                                        Icons.keyboard_arrow_down_rounded,
-                                        color: AppColors.forestGreen,
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        color: Color(0xFF1E1E1E),
-                                      ),
-                                      items: UserGender.values.map((g) {
-                                        return DropdownMenuItem(
-                                          value: g,
-                                          child: Text(g.label),
-                                        );
-                                      }).toList(),
-                                      onChanged: _onGenderChanged,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<UserGender>(
+                                    value: _selectedGender,
+                                    isExpanded: true,
+                                    dropdownColor: AppColors.pureWhite,
+                                    icon: const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: AppColors.forestGreen,
                                     ),
+                                    style: textTheme.bodyMedium,
+                                    items: UserGender.values.map((g) {
+                                      return DropdownMenuItem(
+                                        value: g,
+                                        child: Text(g.label),
+                                      );
+                                    }).toList(),
+                                    onChanged: _onGenderChanged,
                                   ),
                                 ),
-                                const SizedBox(height: 14),
+                              ),
+                              const SizedBox(height: 14),
 
-                                _buildLabel('Bio Singkat'),
-                                _buildRoundedTextField(
-                                  controller: _bioController,
-                                  hint: 'Ceritakan sedikit tentang dirimu...',
-                                  maxLines: 3,
-                                  borderRadius: 18,
-                                ),
-                              ],
-                            ),
+                              _buildLabelWithCounter(
+                                textTheme: textTheme,
+                                label: 'Bio Singkat',
+                                currentLength: _bioController.text.length,
+                                maxLength: _maxBioLength,
+                              ),
+                              TeduhTextField(
+                                controller: _bioController,
+                                hintText: 'Ceritakan sedikit tentang dirimu...',
+                                maxLines: 3,
+                                maxLength: _maxBioLength,
+                                textCapitalization:
+                                    TextCapitalization.sentences,
+                                validator: (val) {
+                                  if ((val ?? '').trim().length >
+                                      _maxBioLength) {
+                                    return 'Bio maksimal $_maxBioLength karakter';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-
-                TeduhBottomActionBar.primary(
-                  label: 'Save Changes',
-                  isDisabled: _isSaving,
-                  onPressed: _saveChanges,
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildLabel(String text) {
+  Widget _buildLabel(TextTheme textTheme, String text) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 6),
       child: Text(
         text,
-        style: const TextStyle(
-          fontSize: 13.5,
+        style: textTheme.bodySmall?.copyWith(
           fontWeight: FontWeight.w700,
           color: AppColors.forestGreen,
         ),
@@ -296,48 +342,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  Widget _buildRoundedTextField({
-    required TextEditingController controller,
-    required String hint,
-    TextInputType keyboardType = TextInputType.text,
-    int maxLines = 1,
-    double borderRadius = 24,
-    String? Function(String?)? validator,
+  Widget _buildLabelWithCounter({
+    required TextTheme textTheme,
+    required String label,
+    required int currentLength,
+    required int maxLength,
   }) {
-    return TextFormField(
-      controller: controller,
-      keyboardType: keyboardType,
-      maxLines: maxLines,
-      validator: validator,
-      style: const TextStyle(fontSize: 14, color: Color(0xFF1E1E1E)),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF9E9E9E)),
-        filled: true,
-        fillColor: AppColors.offWhite,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(borderRadius),
-          borderSide: BorderSide(
-            color: AppColors.forestGreen.withValues(alpha: 0.55),
+    final isAtLimit = currentLength >= maxLength;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: AppColors.forestGreen,
+            ),
           ),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(borderRadius),
-          borderSide: BorderSide(
-            color: AppColors.forestGreen.withValues(alpha: 0.55),
+          Text(
+            '$currentLength/$maxLength',
+            style: textTheme.labelSmall?.copyWith(
+              fontSize: 11,
+              fontWeight: isAtLimit ? FontWeight.w700 : FontWeight.w400,
+              color: isAtLimit ? AppColors.errorRed : AppColors.mutedText,
+            ),
           ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(borderRadius),
-          borderSide: const BorderSide(
-            color: AppColors.forestGreen,
-            width: 1.5,
-          ),
-        ),
+        ],
       ),
     );
   }

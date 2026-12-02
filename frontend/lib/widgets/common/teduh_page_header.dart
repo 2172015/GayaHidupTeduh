@@ -45,7 +45,7 @@ class TeduhPageHeader extends StatelessWidget {
   /// Warna ikon notifikasi (default [AppColors.forestGreen]).
   final Color iconColor;
 
-  /// Warna garis tepi foto profil (default [AppColors.forestGreen] transparan).
+  /// Warna garis tepi foto profil (default [AppColors.forestGreen]).
   final Color? avatarBorderColor;
 
   /// Warna latar belakang bar header (opsional).
@@ -93,9 +93,7 @@ class TeduhPageHeader extends StatelessWidget {
       color: backgroundColor,
       padding: padding,
       child: Row(
-        crossAxisAlignment: hasLeftContent
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (leading != null)
             Expanded(child: leading!)
@@ -125,7 +123,7 @@ class TeduhPageHeader extends StatelessWidget {
                   ProfileAvatar(
                     avatarAsset: avatarAsset,
                     size: avatarSize,
-                    borderColor: avatarBorderColor,
+                    borderColor: avatarBorderColor ?? AppColors.forestGreen,
                     onTap:
                         onProfileTap ?? () => AppNavigator.toProfile(context),
                   ),

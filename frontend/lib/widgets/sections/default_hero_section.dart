@@ -63,7 +63,7 @@ class DefaultHeroSection extends StatelessWidget {
   /// Padding dalam section (default `EdgeInsets.fromLTRB(24, 4, 24, 22)`).
   final EdgeInsetsGeometry padding;
 
-  /// Jarak vertikal sebelum [extraContent] (default `18`).
+  /// Jarak vertikal sebelum [extraContent] (default `20`).
   final double extraContentSpacing;
 
   /// Menampilkan garis pemisah tipis di sisi bawah section.
@@ -85,7 +85,7 @@ class DefaultHeroSection extends StatelessWidget {
     this.titleColor,
     this.subtitleColor,
     this.padding = const EdgeInsets.fromLTRB(24, 4, 24, 22),
-    this.extraContentSpacing = 18,
+    this.extraContentSpacing = 20,
     this.showBottomDivider = false,
   });
 
@@ -164,7 +164,7 @@ class DefaultHeroSection extends StatelessWidget {
                   ),
                 ],
                 if (metadataItems.isNotEmpty) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   Wrap(
                     alignment: resolvedWrapAlignment,
                     spacing: 14,
@@ -192,7 +192,7 @@ class DefaultHeroSection extends StatelessWidget {
                   ),
                 ],
                 if (hasBottomRow) ...[
-                  const SizedBox(height: 10),
+                  SizedBox(height: metadataItems.isNotEmpty ? 12 : 16),
                   if (trailingAction != null)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,

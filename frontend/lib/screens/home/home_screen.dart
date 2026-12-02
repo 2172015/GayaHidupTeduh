@@ -13,7 +13,6 @@ import '../../models/counselor.dart';
 import '../../services/counseling_service.dart';
 import '../../services/diary_analysis_service.dart';
 import '../../services/diary_service.dart';
-import '../../services/mailbox_service.dart';
 import '../../services/mood_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/profile_service.dart';
@@ -22,7 +21,7 @@ import '../../widgets/common/teduh_scaffold.dart';
 import '../../widgets/navigation/bottom_navigation_bar.dart';
 import '../../widgets/sections/default_surface_sheet.dart';
 import '../diary/diary_form_screen.dart';
-import '../mailbox/mail_thread_screen.dart';
+import '../mailbox/mail_screen.dart';
 import '../profile/voucher_list_screen.dart';
 import 'notification_screen.dart';
 import 'widgets/counselor_recommendation_card.dart';
@@ -86,7 +85,6 @@ class _HomeScreenState extends State<HomeScreen> {
   late final ProfileService _profileService;
   late final DiaryService _diaryService;
   late final CounselingService _counselingService;
-  final MailboxService _mailboxService = MockMailboxService();
   final RuleBasedDiaryAnalysisService _diaryAnalysisService =
       const RuleBasedDiaryAnalysisService();
 
@@ -178,6 +176,8 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => NotificationScreen(
           userId: AppNavigator.currentUserId,
           notificationService: _notificationService,
+          counselingService: _counselingService,
+          profileService: _profileService,
         ),
       ),
     );
@@ -191,20 +191,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
     switch (item.category) {
       case NotificationCategory.mail:
-        final unreadThreads = await _mailboxService.getAllUnreadThreads();
-        final matched = unreadThreads
-            .where((t) => t.id == item.referenceId)
-            .firstOrNull;
+        final userId = AppNavigator.currentUserId;
+        final bookings = await _counselingService.getUserBookings(userId);
         if (!mounted) return;
+
+        final matched =
+            bookings
+                .where(
+                  (b) =>
+                      b.sessionId == item.referenceId ||
+                      b.primaryItem.counselor.id == item.referenceId,
+                )
+                .firstOrNull ??
+            bookings.where((b) => b.status.isOngoing).firstOrNull ??
+            bookings.firstOrNull;
+
         if (matched != null) {
-          await _mailboxService.markThreadAsRead(matched.id);
-          if (!mounted) return;
           await Navigator.push<void>(
             context,
             MaterialPageRoute<void>(
-              builder: (_) => MailThreadScreen(
-                thread: matched.copyWith(isUnread: false),
-                mailboxService: _mailboxService,
+              builder: (_) => MailScreen(
+                booking: matched,
+                currentUserId: userId,
+                currentUserName: AppNavigator.currentFullname,
+                currentUserAvatarAsset: _avatarAsset,
               ),
             ),
           );

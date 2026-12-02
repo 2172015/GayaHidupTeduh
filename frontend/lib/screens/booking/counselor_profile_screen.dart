@@ -1,15 +1,35 @@
+/// Halaman profil lengkap konselor, jadwal slot +24 jam, dan ulasan klien.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/counselor.dart';
 import '../../services/counseling_service.dart';
-import '../payment/checkout_screen.dart';
+import '../../widgets/cards/default_card.dart';
+import '../../widgets/common/pill.dart';
+import '../../widgets/common/profile_avatar.dart';
 import '../../widgets/common/star_rating_selector.dart';
+import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/sections/default_hero_section.dart';
+import '../../widgets/sections/default_section.dart';
+import '../payment/checkout_screen.dart';
+import 'widgets/booking_calendar_card.dart';
 
+/// Layar profil lengkap [Counselor] dengan header terpadu, biografi,
+/// pemilih tanggal & slot waktu (+24 jam & guard 1 konselor), serta daftar ulasan.
 class CounselorProfileScreen extends StatefulWidget {
+  /// ID pengguna aktif.
   final String userId;
+
+  /// Data konselor yang ditampilkan.
   final Counselor counselor;
+
+  /// Tanggal awal jadwal sesi yang dipilih.
   final DateTime selectedDate;
+
+  /// Layanan data konseling.
   final CounselingService counselingService;
 
   const CounselorProfileScreen({
@@ -25,6 +45,46 @@ class CounselorProfileScreen extends StatefulWidget {
 }
 
 class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
+  static const double _collapseDistance = 145.0;
+
+  final ScrollController _scrollController = ScrollController();
+  late DateTime _earliestDate;
+  late DateTime _selectedDate;
+  double _scrollProgress = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _earliestDate = Counselor.earliestBookableDate();
+    final normSelected = DateTime(
+      widget.selectedDate.year,
+      widget.selectedDate.month,
+      widget.selectedDate.day,
+    );
+    _selectedDate = normSelected.isBefore(_earliestDate)
+        ? _earliestDate
+        : normSelected;
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final nextProgress = (_scrollController.offset / _collapseDistance).clamp(
+      0.0,
+      1.0,
+    );
+    if ((nextProgress - _scrollProgress).abs() > 0.01) {
+      setState(() => _scrollProgress = nextProgress);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   String get _formattedDatePill {
     const months = [
       'Jan',
@@ -40,7 +100,7 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
       'Nov',
       'Des',
     ];
-    final d = widget.selectedDate;
+    final d = _selectedDate;
     return '${months[d.month - 1]} ${d.day}, ${d.year}';
   }
 
@@ -48,10 +108,57 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
     return widget.counselingService.getCartItems().any(
       (item) =>
           item.counselor.id == widget.counselor.id &&
-          item.date.year == widget.selectedDate.year &&
-          item.date.month == widget.selectedDate.month &&
-          item.date.day == widget.selectedDate.day &&
+          item.date.year == _selectedDate.year &&
+          item.date.month == _selectedDate.month &&
+          item.date.day == _selectedDate.day &&
           item.timeSlot == timeSlot,
+    );
+  }
+
+  Future<void> _openCalendarModal() async {
+    final textTheme = Theme.of(context).textTheme;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.warmIvory,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final bottomInset = MediaQuery.paddingOf(sheetContext).bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(24, 18, 24, 20 + bottomInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Pilih Tanggal Sesi', style: textTheme.titleMedium),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.forestGreen,
+                    ),
+                    onPressed: () => Navigator.pop(sheetContext),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              BookingCalendarCard(
+                selectedDate: _selectedDate,
+                minDate: _earliestDate,
+                onDateSelected: (picked) {
+                  setState(() => _selectedDate = picked);
+                  Navigator.pop(sheetContext);
+                },
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -70,392 +177,389 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final counselor = widget.counselor;
+    final availableSlots = counselor.availableTimeSlotsForDate(_selectedDate);
     final cartCount = widget.counselingService.getCartItems().length;
+    final activeCounselor = widget.counselingService.activeCartCounselor;
+    final isLockedByOther =
+        activeCounselor != null && activeCounselor.id != counselor.id;
 
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: [0.0, 0.48, 1.0],
-            colors: [AppColors.offWhite, AppColors.offWhite, Color(0xFF9AB08A)],
+    return TeduhScaffold(
+      backgroundColor: AppColors.forestGreen,
+      useGradient: false,
+      safeAreaTop: false,
+      body: Column(
+        children: [
+          // Header Forest Green Konsisten
+          TeduhScrollHeader(
+            title: 'Counselor Profile',
+            scrollProgress: _scrollProgress,
+            showBackButton: true,
+            initialBackgroundColor: AppColors.forestGreen,
+            scrolledBackgroundColor: AppColors.forestGreen,
           ),
-        ),
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              // Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 24, 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
+
+          // Konten Scrollable
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return CustomScrollView(
+                  controller: _scrollController,
+                  physics: const ClampingScrollPhysics(),
+                  slivers: [
+                    // Zona 1 (Forest Green): Hero Section Profil Konselor
+                    SliverToBoxAdapter(
+                      child: ColoredBox(
                         color: AppColors.forestGreen,
-                        size: 20,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    const Expanded(
-                      child: Text(
-                        'Counselor Profile',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.forestGreen,
+                        child: TeduhScrollFadeSection(
+                          scrollProgress: _scrollProgress,
+                          child: DefaultHeroSection(
+                            backgroundColor: AppColors.forestGreen,
+                            leading: ProfileAvatar(
+                              avatarAsset: counselor.avatarAsset,
+                              size: 76,
+                              borderColor: AppColors.sageGreen,
+                              borderWidth: 2,
+                            ),
+                            title: counselor.name,
+                            subtitle: counselor.role,
+                            statusPills: [
+                              Pill(
+                                icon: Icons.star_rounded,
+                                label:
+                                    '${counselor.rating} (${counselor.reviewCount} Reviews)',
+                                backgroundColor: AppColors.sageGreen,
+                                foregroundColor: AppColors.forestGreen,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              Pill(
+                                label: counselor.specialty,
+                                backgroundColor: AppColors.pureWhite.withValues(
+                                  alpha: 0.16,
+                                ),
+                                foregroundColor: AppColors.pureWhite,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 28),
-                  ],
-                ),
-              ),
 
-              // Konten Scrollable
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Info Utama Konselor
-                      Row(
-                        children: [
-                          Container(
-                            width: 96,
-                            height: 96,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppColors.sageGreen.withValues(
-                                alpha: 0.35,
-                              ),
-                            ),
-                            child: ClipOval(
-                              child: Image.asset(
-                                counselor.avatarAsset,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => const Icon(
-                                  Icons.person_rounded,
-                                  size: 48,
-                                  color: AppColors.forestGreen,
+                    // Zona 2 (Warm Ivory): Biografi, Pilihan Tanggal & Slot Waktu, serta Ulasan
+                    SliverToBoxAdapter(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Container(
+                          width: double.infinity,
+                          color: AppColors.warmIvory,
+                          padding: const EdgeInsets.only(top: 4, bottom: 28),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Tentang Konselor
+                              DefaultSection(
+                                title: 'Tentang Konselor',
+                                titleStyle: textTheme.titleLarge,
+                                padding: const EdgeInsets.fromLTRB(
+                                  24,
+                                  20,
+                                  24,
+                                  20,
+                                ),
+                                headerSpacing: 10,
+                                showBottomDivider: true,
+                                child: Text(
+                                  counselor.bio,
+                                  style: textTheme.bodyMedium,
                                 ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  counselor.name,
-                                  style: const TextStyle(
-                                    fontSize: 21,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.forestGreen,
-                                  ),
+
+                              // Choose Time + Date Pill Interaktif + Slot Jam (+24 jam & Guard 1 Konselor)
+                              DefaultSection(
+                                title: 'Choose Time',
+                                titleStyle: textTheme.titleLarge,
+                                trailing: Pill(
+                                  icon: Icons.edit_calendar_outlined,
+                                  label: _formattedDatePill,
+                                  backgroundColor: AppColors.pureWhite,
+                                  foregroundColor: AppColors.forestGreen,
+                                  borderColor: AppColors.forestGreen,
+                                  onTap: _openCalendarModal,
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  counselor.role,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    color: Color(0xFF383329),
-                                  ),
+                                headerPadding: const EdgeInsets.fromLTRB(
+                                  24,
+                                  20,
+                                  24,
+                                  0,
                                 ),
-                                Text(
-                                  counselor.specialty,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    color: Color(0xFF383329),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Row(
+                                padding: const EdgeInsets.only(bottom: 20),
+                                headerSpacing: 14,
+                                showBottomDivider: true,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Icon(
-                                      Icons.star_rounded,
-                                      size: 16,
-                                      color: AppColors.forestGreen,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      '${counselor.rating} (${counselor.reviewCount} Reviews)',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.forestGreen,
+                                    if (isLockedByOther)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 24,
+                                        ),
+                                        child: Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.sand.withValues(
+                                              alpha: 0.45,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.lock_outline_rounded,
+                                                size: 16,
+                                                color: AppColors.mutedText,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  'Kamu sedang memilih sesi bersama ${activeCounselor.name}. Selesaikan atau hapus pilihan tersebut untuk memesan konselor ini.',
+                                                  style: textTheme.bodySmall,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      )
+                                    else if (availableSlots.isEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 24,
+                                        ),
+                                        child: Text(
+                                          'Tidak ada slot tersedia pada tanggal ini (< 24 jam sebelum sesi).',
+                                          style: textTheme.bodySmall?.copyWith(
+                                            fontStyle: FontStyle.italic,
+                                            color: AppColors.mutedText,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      SingleChildScrollView(
+                                        scrollDirection: Axis.horizontal,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 24,
+                                        ),
+                                        child: Row(
+                                          children: availableSlots.map((slot) {
+                                            final isBooked = counselor
+                                                .isSlotBooked(slot);
+                                            final isSelected = _isSlotSelected(
+                                              slot,
+                                            );
+
+                                            return Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 8,
+                                              ),
+                                              child: Opacity(
+                                                opacity: isBooked ? 0.55 : 1.0,
+                                                child: Pill(
+                                                  label: slot,
+                                                  backgroundColor: isBooked
+                                                      ? AppColors.offWhite
+                                                      : isSelected
+                                                      ? AppColors.sageGreen
+                                                      : AppColors.pureWhite,
+                                                  foregroundColor: isBooked
+                                                      ? AppColors.mutedText
+                                                      : AppColors.forestGreen,
+                                                  borderColor: isBooked
+                                                      ? const Color(0xFFCCCCCC)
+                                                      : isSelected
+                                                      ? AppColors.sageGreen
+                                                      : AppColors.forestGreen,
+                                                  borderRadius: 16,
+                                                  fontSize: 13.5,
+                                                  fontWeight: isSelected
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 14,
+                                                        vertical: 8,
+                                                      ),
+                                                  onTap: isBooked
+                                                      ? null
+                                                      : () {
+                                                          setState(() {
+                                                            widget
+                                                                .counselingService
+                                                                .toggleCartSlot(
+                                                                  counselor:
+                                                                      counselor,
+                                                                  date:
+                                                                      _selectedDate,
+                                                                  timeSlot:
+                                                                      slot,
+                                                                );
+                                                          });
+                                                        },
+                                                ),
+                                              ),
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ),
+                                    const SizedBox(height: 12),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 24,
+                                      ),
+                                      child: Align(
+                                        alignment: Alignment.centerRight,
+                                        child: Text(
+                                          counselor.formattedFeePerSession,
+                                          style: textTheme.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.forestGreen,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Bio
-                      Text(
-                        counselor.bio,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          height: 1.5,
-                          color: Color(0xFF383329),
-                        ),
-                      ),
-                      Divider(
-                        height: 28,
-                        color: AppColors.forestGreen.withValues(alpha: 0.25),
-                      ),
-
-                      // Choose Time + Date Pill
-                      Row(
-                        children: [
-                          const Text(
-                            'Choose Time',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF383329),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.offWhite,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: AppColors.forestGreen),
-                            ),
-                            child: Text(
-                              _formattedDatePill,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF383329),
                               ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
 
-                      // Horizontal Time Slot Pills
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: counselor.dailyTimeSlots.map((slot) {
-                            final isBooked = counselor.isSlotBooked(slot);
-                            final isSelected = _isSlotSelected(slot);
-
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: GestureDetector(
-                                onTap: isBooked
-                                    ? null
-                                    : () {
-                                        setState(() {
-                                          widget.counselingService
-                                              .toggleCartSlot(
-                                                counselor: counselor,
-                                                date: widget.selectedDate,
-                                                timeSlot: slot,
-                                              );
-                                        });
-                                      },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isBooked
-                                        ? AppColors.offWhite
-                                        : isSelected
-                                        ? AppColors.sageGreen
-                                        : AppColors.pureWhite,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: isBooked
-                                          ? const Color(0xFFCCCCCC)
-                                          : isSelected
-                                          ? AppColors.sageGreen
-                                          : AppColors.forestGreen,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    slot,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      decoration: isBooked
-                                          ? TextDecoration.lineThrough
-                                          : TextDecoration.none,
-                                      color: isBooked
-                                          ? const Color(0xFFA8A8A8)
-                                          : const Color(0xFF1E1E1E),
-                                    ),
-                                  ),
+                              // Reviews Section
+                              DefaultSection(
+                                title: '${counselor.reviewCount} Reviews',
+                                titleStyle: textTheme.titleLarge,
+                                padding: const EdgeInsets.fromLTRB(
+                                  24,
+                                  20,
+                                  24,
+                                  12,
                                 ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
+                                headerSpacing: 14,
+                                child: Column(
+                                  children: counselor.reviews
+                                      .asMap()
+                                      .entries
+                                      .map((entry) {
+                                        final isLast =
+                                            entry.key ==
+                                            counselor.reviews.length - 1;
+                                        final review = entry.value;
 
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          counselor.formattedFeePerSession,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF383329),
-                          ),
-                        ),
-                      ),
-                      Divider(
-                        height: 28,
-                        color: AppColors.forestGreen.withValues(alpha: 0.25),
-                      ),
-
-                      // Reviews Section
-                      Text(
-                        '${counselor.reviewCount} Reviews',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF383329),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      ...counselor.reviews.map(
-                        (review) => Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppColors.offWhite,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: AppColors.forestGreen.withValues(
-                                alpha: 0.25,
-                              ),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    review.reviewerName,
-                                    style: const TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1E1E1E),
-                                    ),
-                                  ),
-                                  StarRatingSelector(
-                                    rating: review.rating,
-                                    size: 16,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                review.comment,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  height: 1.4,
-                                  color: Color(0xFF383329),
+                                        return DefaultCard(
+                                          backgroundColor: AppColors.pureWhite,
+                                          margin: EdgeInsets.only(
+                                            bottom: isLast ? 0 : 12,
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      review.reviewerName,
+                                                      style: textTheme
+                                                          .titleMedium
+                                                          ?.copyWith(
+                                                            fontSize: 16,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  StarRatingSelector(
+                                                    rating: review.rating,
+                                                    size: 16,
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                review.comment,
+                                                style: textTheme.bodyMedium,
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      })
+                                      .toList(),
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Bottom Sticky Bar
-              Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: AppColors.pureWhite,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 8,
-                      offset: const Offset(0, -2),
                     ),
                   ],
+                );
+              },
+            ),
+          ),
+
+          // Bottom Sticky Bar
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppColors.pureWhite,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 8,
+                  offset: const Offset(0, -2),
                 ),
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: cartCount > 0 ? _openCheckout : null,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.sageGreen,
-                          disabledBackgroundColor: const Color(0xFFD9D9D9),
-                          foregroundColor: AppColors.forestGreen,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(26),
+              ],
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: cartCount > 0 ? _openCheckout : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.sageGreen,
+                      disabledBackgroundColor: const Color(0xFFD9D9D9),
+                      foregroundColor: AppColors.forestGreen,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          '$cartCount Session(s) Chosen',
+                          style: textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.forestGreen,
                           ),
                         ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '$cartCount Session(s) Chosen',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.forestGreen,
-                              ),
-                            ),
-                            const Text(
-                              'Book Appointment',
-                              style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.forestGreen,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                        Text('Book Appointment', style: textTheme.labelLarge),
+                      ],
                     ),
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

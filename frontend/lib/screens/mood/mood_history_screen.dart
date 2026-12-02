@@ -115,7 +115,7 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
       safeAreaTop: false,
       body: Column(
         children: [
-          // Header Forest Green Konsisten dengan Layar Lain
+          // 1. Pinned Top Header Forest Green
           TeduhScrollHeader(
             title: 'Riwayat Mood',
             scrollProgress: _scrollProgress,
@@ -124,126 +124,134 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
             scrolledBackgroundColor: AppColors.forestGreen,
           ),
 
+          // 2. Curved Viewport (Sudut melengkung atas bertahan saat di-scroll)
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return ScrollConfiguration(
-                  behavior: const _NoStretchScrollBehavior(),
-                  child: CustomScrollView(
-                    controller: _scrollController,
-                    physics: const ClampingScrollPhysics(),
-                    slivers: [
-                      // Zona 1 (Forest Green): DefaultHeroSection (tanpa tanggal redundant)
-                      SliverToBoxAdapter(
-                        child: ColoredBox(
-                          color: AppColors.forestGreen,
-                          child: TeduhScrollFadeSection(
-                            scrollProgress: _scrollProgress,
-                            child: DefaultHeroSection(
-                              backgroundColor: AppColors.forestGreen,
-                              title: 'Riwayat Mood',
-                              titleStyle: textTheme.displaySmall,
-                              subtitle: 'Telusuri jejak suasana hati dan perkembangan harianmu',
-                              statusPills: [
-                                if (_currentRecord != null)
-                                  Pill(
-                                    icon: Icons.favorite_outline_rounded,
-                                    label:
-                                        'Mood: ${_currentRecord!.overallLevel.label}',
-                                    backgroundColor: _currentRecord!
-                                        .overallLevel
-                                        .activeColor,
-                                    foregroundColor:
-                                        _currentRecord!
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(_sheetTopRadius),
+              ),
+              child: ColoredBox(
+                color: AppColors.forestGreen,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return ScrollConfiguration(
+                      behavior: const _NoStretchScrollBehavior(),
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        physics: const ClampingScrollPhysics(),
+                        slivers: [
+                          // Zona 1 (Forest Green): DefaultHeroSection
+                          SliverToBoxAdapter(
+                            child: ColoredBox(
+                              color: AppColors.forestGreen,
+                              child: TeduhScrollFadeSection(
+                                scrollProgress: _scrollProgress,
+                                child: DefaultHeroSection(
+                                  backgroundColor: AppColors.forestGreen,
+                                  title: 'Riwayat Mood',
+                                  titleStyle: textTheme.displaySmall,
+                                  subtitle: 'Telusuri jejak suasana hati dan perkembangan harianmu',
+                                  statusPills: [
+                                    if (_currentRecord != null)
+                                      Pill(
+                                        icon: Icons.favorite_outline_rounded,
+                                        label:
+                                            'Mood: ${_currentRecord!.overallLevel.label}',
+                                        backgroundColor: _currentRecord!
                                             .overallLevel
-                                            .useLightForeground
-                                        ? AppColors.pureWhite
-                                        : AppColors.bodyText,
-                                    fontWeight: FontWeight.w700,
-                                  )
-                                else
-                                  Pill(
-                                    icon: Icons.event_busy_outlined,
-                                    label: 'Belum Check-In',
-                                    backgroundColor: AppColors.pureWhite
-                                        .withValues(alpha: 0.16),
-                                    foregroundColor: AppColors.offWhite,
-                                  ),
-                              ],
+                                            .activeColor,
+                                        foregroundColor:
+                                            _currentRecord!
+                                                .overallLevel
+                                                .useLightForeground
+                                            ? AppColors.pureWhite
+                                            : AppColors.bodyText,
+                                        fontWeight: FontWeight.w700,
+                                      )
+                                    else
+                                      Pill(
+                                        icon: Icons.event_busy_outlined,
+                                        label: 'Belum Check-In',
+                                        backgroundColor: AppColors.pureWhite
+                                            .withValues(alpha: 0.16),
+                                        foregroundColor: AppColors.offWhite,
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
 
-                      // Zona 2 (Warm Ivory Surface Sheet): Kalender + Judul Bulan Tahun, Kartu Streak, Analisis & Rincian
-                      SliverToBoxAdapter(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: constraints.maxHeight,
-                          ),
-                          child: DefaultSurfaceSheet(
-                            backgroundColor: AppColors.warmIvory,
-                            topRadius: _sheetTopRadius,
-                            padding: EdgeInsets.only(
-                              top: 16,
-                              bottom: 28 + bottomInset,
-                            ),
-                            includeBottomSafeArea: false,
-                            showTopBorder: false,
-                            showTopShadow: false,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                // Strip Pemilih Tanggal Mingguan dengan Judul Bulan & Tahun
-                                WeekCalendarStrip(
-                                  selectedDate: _selectedDate,
-                                  allowFutureDates: false,
-                                  onDateSelected: (newDate) {
-                                    setState(() => _selectedDate = newDate);
-                                    _loadData();
-                                  },
+                          // Zona 2 (Warm Ivory Surface Sheet)
+                          SliverToBoxAdapter(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: constraints.maxHeight,
+                              ),
+                              child: DefaultSurfaceSheet(
+                                backgroundColor: AppColors.warmIvory,
+                                topRadius: _sheetTopRadius,
+                                padding: EdgeInsets.only(
+                                  top: 16,
+                                  bottom: 28 + bottomInset,
                                 ),
-                                const SizedBox(height: 10),
-                                Divider(
-                                  height: 1,
-                                  thickness: 1,
-                                  color: AppColors.forestGreen.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                ),
-
-                                if (_isLoading)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 64),
-                                    child: Center(
-                                      child: CircularProgressIndicator(
-                                        color: AppColors.forestGreen,
+                                includeBottomSafeArea: false,
+                                showTopBorder: false,
+                                showTopShadow: false,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    WeekCalendarStrip(
+                                      selectedDate: _selectedDate,
+                                      allowFutureDates: false,
+                                      onDateSelected: (newDate) {
+                                        setState(() => _selectedDate = newDate);
+                                        _loadData();
+                                      },
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      color: AppColors.forestGreen.withValues(
+                                        alpha: 0.12,
                                       ),
                                     ),
-                                  )
-                                else ...[
-                                  // Kartu Progres Streak di Paling Atas di Bawah Tanggal
-                                  MoodStreakCard(streakDays: _streakDays),
-
-                                  // Analisis & Rincian Emosi atau Status Kosong
-                                  if (_currentRecord != null) ...[
-                                    MoodAnalysisCard(record: _currentRecord!),
-                                    MoodEmotionBreakdownCard(
-                                      record: _currentRecord!,
-                                    ),
-                                  ] else
-                                    _buildEmptyDaySection(textTheme),
-                                ],
-                              ],
+                                    if (_isLoading)
+                                      const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: 64,
+                                        ),
+                                        child: Center(
+                                          child: CircularProgressIndicator(
+                                            color: AppColors.forestGreen,
+                                          ),
+                                        ),
+                                      )
+                                    else ...[
+                                      MoodStreakCard(streakDays: _streakDays),
+                                      if (_currentRecord != null) ...[
+                                        MoodAnalysisCard(
+                                          record: _currentRecord!,
+                                        ),
+                                        MoodEmotionBreakdownCard(
+                                          record: _currentRecord!,
+                                        ),
+                                      ] else
+                                        _buildEmptyDaySection(textTheme),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                );
-              },
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ],

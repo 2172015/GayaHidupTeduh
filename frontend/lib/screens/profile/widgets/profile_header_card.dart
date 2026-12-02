@@ -1,162 +1,98 @@
+/// Bagian identitas utama pengguna terpusat yang mewarisi [DefaultSection].
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/user_profile.dart';
+import '../../../widgets/common/pill.dart';
+import '../../../widgets/sections/default_section.dart';
 
-class ProfileHeaderCard extends StatelessWidget {
+/// Menampilkan nama lengkap, username, email, bio singkat, dan tombol
+/// `Edit Profile` secara terpusat di bagian atas lembar profil.
+class ProfileHeaderCard extends DefaultSection {
+  /// Data profil pengguna yang ditampilkan.
   final UserProfile profile;
+
+  /// Callback saat tombol `Edit Profile` diketuk.
   final VoidCallback onEditPressed;
 
   const ProfileHeaderCard({
     super.key,
     required this.profile,
     required this.onEditPressed,
-  });
+  }) : super(
+         padding: const EdgeInsets.fromLTRB(24, 4, 24, 22),
+         showBottomDivider: true,
+       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildSectionBody(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final hasBio = profile.description.trim().isNotEmpty;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.offWhite,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppColors.forestGreen.withValues(alpha: 0.25),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          profile.fullName,
+          textAlign: TextAlign.center,
+          style: textTheme.headlineMedium,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+        const SizedBox(height: 6),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            Pill(
+              label: '@${profile.username}',
+              backgroundColor: AppColors.softMint,
+              foregroundColor: AppColors.forestGreen,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            ),
+            Pill(
+              icon: Icons.mail_outline_rounded,
+              label: profile.email,
+              backgroundColor: AppColors.pureWhite,
+              foregroundColor: AppColors.mutedText,
+              borderColor: AppColors.forestGreen.withValues(alpha: 0.2),
+              fontSize: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          hasBio
+              ? profile.description
+              : 'Tambahkan deskripsi singkat tentang perjalananmu...',
+          textAlign: TextAlign.center,
+          style: textTheme.bodyMedium?.copyWith(
+            fontStyle: hasBio ? FontStyle.normal : FontStyle.italic,
+            color: hasBio ? AppColors.bodyText : AppColors.mutedText,
           ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Avatar
-              Container(
-                width: 78,
-                height: 78,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.sageGreen.withValues(alpha: 0.35),
-                  border: Border.all(
-                    color: AppColors.forestGreen.withValues(alpha: 0.4),
-                    width: 1.5,
-                  ),
-                ),
-                child: ClipOval(
-                  child: Image.asset(
-                    profile.avatarAsset,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.person_rounded,
-                      size: 42,
-                      color: AppColors.forestGreen,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-
-              // Identitas Utama
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      profile.fullName,
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.forestGreen,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      '@${profile.username}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF7A7E75),
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.mail_outline_rounded,
-                          size: 13.5,
-                          color: Color(0xFF5A5E56),
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            profile.email,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: Color(0xFF5A5E56),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      hasBio ? profile.description : 'Tambahkan deskripsi singkat tentang perjalananmu...',
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        fontStyle: hasBio ? FontStyle.normal : FontStyle.italic,
-                        color: hasBio
-                            ? const Color(0xFF383329)
-                            : const Color(0xFF8C9087),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // Tombol Edit Profile
-          SizedBox(
-            width: double.infinity,
-            height: 44,
-            child: OutlinedButton(
-              onPressed: onEditPressed,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.pureWhite,
-                foregroundColor: AppColors.forestGreen,
-                side: const BorderSide(
-                  color: AppColors.forestGreen,
-                  width: 1.4,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(25),
-                ),
-              ),
-              child: const Text(
-                'Edit Profile',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.forestGreen,
-                ),
-              ),
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: onEditPressed,
+          style: OutlinedButton.styleFrom(
+            backgroundColor: AppColors.pureWhite,
+            foregroundColor: AppColors.forestGreen,
+            minimumSize: const Size(180, 42),
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            side: const BorderSide(color: AppColors.forestGreen, width: 1.4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
             ),
           ),
-        ],
-      ),
+          icon: const Icon(Icons.edit_outlined, size: 17),
+          label: const Text('Edit Profile'),
+        ),
+      ],
     );
   }
 }

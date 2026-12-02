@@ -2,14 +2,18 @@ import '../models/booking_slot_item.dart';
 import '../models/counseling_booking.dart';
 import '../models/counseling_session_status.dart';
 import '../models/counselor.dart';
+import '../models/counselor_note.dart';
 import '../models/counselor_review.dart';
 import '../models/payment_method_type.dart';
-import '../models/counselor_note.dart';
 
 abstract class CounselingService {
   Future<CounselingBooking> cancelBooking(String sessionId);
   List<Counselor> getCounselors();
   List<BookingSlotItem> getCartItems();
+
+  /// Konselor aktif yang terkunci di keranjang saat ini (1 konselor per checkout).
+  Counselor? get activeCartCounselor;
+
   void toggleCartSlot({
     required Counselor counselor,
     required DateTime date,
@@ -47,7 +51,7 @@ class MockCounselingService implements CounselingService {
       rating: 4.9,
       reviewCount: 120,
       feePerSession: 152500,
-      bookedSlots: const ['15:00 PM'],
+      bookedSlots: const ['15:00 - 17:00'],
       reviews: [
         CounselorReview(
           id: 'r1',
@@ -77,7 +81,7 @@ class MockCounselingService implements CounselingService {
       rating: 4.7,
       reviewCount: 94,
       feePerSession: 250500,
-      bookedSlots: const ['10:00 AM', '15:00 PM'],
+      bookedSlots: const ['10:00 - 12:00', '15:00 - 17:00'],
       reviews: [
         CounselorReview(
           id: 'r3',
@@ -98,7 +102,7 @@ class MockCounselingService implements CounselingService {
       rating: 4.9,
       reviewCount: 86,
       feePerSession: 120000,
-      bookedSlots: const ['12:00 AM', '15:00 PM'],
+      bookedSlots: const ['13:00 - 15:00', '15:00 - 17:00'],
       reviews: [
         CounselorReview(
           id: 'r4',
@@ -122,7 +126,7 @@ class MockCounselingService implements CounselingService {
           id: 'init-1',
           counselor: _counselors[0],
           date: DateTime(2026, 11, 29),
-          timeSlot: '08:00 AM',
+          timeSlot: '08:00 - 10:00',
         ),
       ],
       status: CounselingSessionStatus.pendingPayment,
@@ -137,7 +141,7 @@ class MockCounselingService implements CounselingService {
           id: 'init-2',
           counselor: _counselors[1],
           date: DateTime(2026, 11, 26),
-          timeSlot: '10:00 AM',
+          timeSlot: '10:00 - 12:00',
         ),
       ],
       status: CounselingSessionStatus.scheduled,
@@ -163,7 +167,7 @@ class MockCounselingService implements CounselingService {
           id: 'init-3',
           counselor: _counselors[2],
           date: DateTime(2026, 8, 17),
-          timeSlot: '08:00 AM',
+          timeSlot: '08:00 - 10:00',
         ),
       ],
       status: CounselingSessionStatus.cancelled,
@@ -177,7 +181,7 @@ class MockCounselingService implements CounselingService {
           id: 'init-4',
           counselor: _counselors[1],
           date: DateTime(2026, 11, 18),
-          timeSlot: '10:00 AM',
+          timeSlot: '10:00 - 12:00',
         ),
       ],
       status: CounselingSessionStatus.completed,
@@ -203,6 +207,10 @@ class MockCounselingService implements CounselingService {
   @override
   List<BookingSlotItem> getCartItems() => List.unmodifiable(_cart);
 
+  @override
+  Counselor? get activeCartCounselor =>
+      _cart.isEmpty ? null : _cart.first.counselor;
+
   String _buildSlotId(String counselorId, DateTime date, String timeSlot) {
     final dateKey = '${date.year}${date.month}${date.day}';
     return '$counselorId-$dateKey-$timeSlot';
@@ -215,6 +223,12 @@ class MockCounselingService implements CounselingService {
     required String timeSlot,
   }) {
     if (counselor.isSlotBooked(timeSlot)) return;
+    if (!counselor.isSlotWithinLeadTime(date, timeSlot)) return;
+
+    // Guard: 1 konselor per 1 kali checkout (boleh memilih lebih dari 1 slot dari konselor yang sama)
+    if (_cart.isNotEmpty && _cart.first.counselor.id != counselor.id) {
+      return;
+    }
 
     final id = _buildSlotId(counselor.id, date, timeSlot);
     final existingIdx = _cart.indexWhere((item) => item.id == id);
@@ -307,7 +321,6 @@ class MockCounselingService implements CounselingService {
     final pendingOrder = _bookings[idx];
     _bookings.removeAt(idx);
 
-    // Setiap slot yang dibayar menjadi sesi Scheduled individual
     for (int i = 0; i < pendingOrder.items.length; i++) {
       final slot = pendingOrder.items[i];
       final individualId = pendingOrder.items.length == 1

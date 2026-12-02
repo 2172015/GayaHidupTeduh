@@ -98,7 +98,7 @@ class MoodStreakCard extends StatelessWidget {
                   child: const Icon(
                     Icons.water_drop_rounded,
                     size: 30,
-                    color: AppColors.lightForestGreen,
+                    color: Color.fromARGB(255, 133, 170, 212),
                   ),
                 ),
                 const SizedBox(width: 14),

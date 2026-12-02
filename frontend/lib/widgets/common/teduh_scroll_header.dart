@@ -67,10 +67,13 @@ class TeduhHeaderCircleButton extends StatelessWidget {
 
 /// Bar header bagian atas dengan tinggi konten `56px` (ditambah area *status bar*)
 /// yang bertransisi dari [initialBackgroundColor] ke [scrolledBackgroundColor]
-/// serta memunculkan [title] dan [actions] secara *fade in* saat di-scroll.
+/// serta memunculkan [title] (atau [titleWidget]) dan [actions] secara *fade in* saat di-scroll.
 class TeduhScrollHeader extends StatelessWidget {
   /// Judul yang muncul di bar header saat halaman mulai di-scroll ke bawah.
   final String title;
+
+  /// Widget judul kustom opsional yang menggantikan teks [title] standar.
+  final Widget? titleWidget;
 
   /// Nilai progres scroll antara `0.0` (paling atas) hingga `1.0` (header aktif penuh).
   final double scrollProgress;
@@ -101,6 +104,7 @@ class TeduhScrollHeader extends StatelessWidget {
   const TeduhScrollHeader({
     super.key,
     required this.title,
+    this.titleWidget,
     required this.scrollProgress,
     this.showBackButton = false,
     this.onBackPressed,
@@ -196,12 +200,16 @@ class TeduhScrollHeader extends StatelessWidget {
                 ignoring: visualT < 0.1,
                 child: Opacity(
                   opacity: visualT,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.titleLarge?.copyWith(color: scrolledFg),
-                  ),
+                  child:
+                      titleWidget ??
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleLarge?.copyWith(
+                          color: scrolledFg,
+                        ),
+                      ),
                 ),
               ),
             ),

@@ -1,7 +1,13 @@
+/// Halaman masuk akun aplikasi Gaya Hidup Teduh.
+library;
+
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
 import '../../widgets/common/teduh_loading_overlay.dart';
+import '../../widgets/common/teduh_logo.dart';
+import '../../widgets/common/teduh_scaffold.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
 import '../home/home_screen.dart';
 import 'register_screen.dart';
@@ -43,6 +49,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
 
     if (username == 'User' && password == '123456') {
+      AppNavigator.setActiveUser(fullname: username);
       Navigator.pushReplacement(
         context,
         MaterialPageRoute<void>(
@@ -59,36 +66,40 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return TeduhLoadingOverlay(
       isLoading: _isLoading,
       message: 'Masuk ke akunmu...',
-      child: Scaffold(
-        backgroundColor: AppColors.offWhite,
+      child: TeduhScaffold(
+        backgroundColor: AppColors.warmIvory,
+        useGradient: false,
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 28.0),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 28.0,
+                vertical: 24.0,
+              ),
               child: Form(
                 key: _formKey,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    ClipRect(
-                      child: Align(
-                        alignment: Alignment.center,
-                        heightFactor: 0.55,
-                        child: Image.asset(
-                          'assets/images/logos/Logo Hijau Tua.png',
-                          width: 300,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 36),
+                    const TeduhLogo(width: 250),
+                    const SizedBox(height: 24),
 
                     Text(
                       'Selamat Datang Kembali',
-                      style: Theme.of(context).textTheme.headlineMedium,
+                      style: textTheme.headlineMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Lanjutkan perjalanan tenangmu bersama Teduh',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppColors.mutedText,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),
@@ -116,7 +127,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 14),
                       Text(
                         _errorMessage!,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        style: textTheme.bodySmall?.copyWith(
                           color: AppColors.errorRed,
                           fontWeight: FontWeight.w600,
                         ),
@@ -130,15 +141,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _isLoading ? null : _login,
                       child: const Text('Masuk'),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
 
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(
-                          'Belum punya akun? ',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
+                        Text('Belum punya akun? ', style: textTheme.bodySmall),
                         GestureDetector(
                           onTap: () {
                             Navigator.push(
@@ -150,11 +158,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           },
                           child: Text(
                             'Daftar di sini',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: AppColors.lightForestGreen,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.forestGreen,
+                              fontWeight: FontWeight.w700,
+                              decoration: TextDecoration.underline,
+                            ),
                           ),
                         ),
                       ],

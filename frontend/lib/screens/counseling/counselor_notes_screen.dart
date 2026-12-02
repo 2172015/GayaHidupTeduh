@@ -1,141 +1,233 @@
+/// Halaman baca catatan konselor untuk satu sesi konseling.
+library;
+
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/navigation/app_navigator.dart';
+import '../../core/theme/app_colors.dart';
 import '../../models/counseling_booking.dart';
+import '../../widgets/common/editorial_highlight.dart';
+import '../../widgets/common/pill.dart';
+import '../../widgets/common/profile_avatar.dart';
+import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/common/teduh_scroll_header.dart';
 import '../../widgets/navigation/bottom_navigation_bar.dart';
-import '../mailbox/widgets/counselor_session_header.dart';
+import '../../widgets/sections/default_hero_section.dart';
+import '../../widgets/sections/default_section.dart';
 
-class CounselorNotesScreen extends StatelessWidget {
+/// Layar tampilan baca (*cardless*) untuk melihat catatan dari konselor pada satu [CounselingBooking].
+class CounselorNotesScreen extends StatefulWidget {
+  /// Data pemesanan sesi konseling yang memuat daftar catatan.
   final CounselingBooking booking;
 
   const CounselorNotesScreen({super.key, required this.booking});
 
   @override
-  Widget build(BuildContext context) {
-    final notes = booking.notes;
+  State<CounselorNotesScreen> createState() => _CounselorNotesScreenState();
+}
 
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: [0.0, 0.48, 1.0],
-            colors: [AppColors.offWhite, AppColors.offWhite, Color(0xFF9AB08A)],
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 24, 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        color: AppColors.forestGreen,
-                        size: 20,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    const Expanded(
-                      child: Text(
-                        'Notes',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.forestGreen,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 28),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
-                child: CounselorSessionHeader(
-                  booking: booking,
-                  showSessionIdBadge: false,
-                ),
-              ),
-              Expanded(
-                child: notes.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Belum ada catatan dari konselor untuk sesi ini.',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: Color(0xFF383329),
-                          ),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                        itemCount: notes.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 14),
-                        itemBuilder: (context, index) {
-                          final note = notes[index];
-                          return Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: AppColors.offWhite,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: AppColors.forestGreen.withValues(
-                                  alpha: 0.2,
-                                ),
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.08),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  note.formattedDate,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFF8C877D),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  note.content,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    height: 1.45,
-                                    color: Color(0xFF1E1E1E),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
+class _CounselorNotesScreenState extends State<CounselorNotesScreen> {
+  static const double _collapseDistance = 135.0;
+
+  final ScrollController _scrollController = ScrollController();
+  double _scrollProgress = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final nextProgress = (_scrollController.offset / _collapseDistance).clamp(
+      0.0,
+      1.0,
+    );
+    if ((nextProgress - _scrollProgress).abs() > 0.01) {
+      setState(() => _scrollProgress = nextProgress);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final slot = widget.booking.primaryItem;
+    final counselor = slot.counselor;
+    final notes = widget.booking.notes;
+
+    return TeduhScaffold(
+      backgroundColor: AppColors.forestGreen,
+      useGradient: false,
+      safeAreaTop: false,
       bottomNavigationBar: TeduhBottomNav(
         currentIndex: 2,
         onTap: (index) => AppNavigator.onBottomNavTapped(
           context,
           currentIndex: 2,
           targetIndex: index,
+        ),
+      ),
+      body: Column(
+        children: [
+          // Header Forest Green Konsisten
+          TeduhScrollHeader(
+            title: 'Counselor Notes',
+            scrollProgress: _scrollProgress,
+            showBackButton: true,
+            initialBackgroundColor: AppColors.forestGreen,
+            scrolledBackgroundColor: AppColors.forestGreen,
+          ),
+
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return CustomScrollView(
+                  controller: _scrollController,
+                  physics: const ClampingScrollPhysics(),
+                  slivers: [
+                    // Zona 1 (Forest Green): Hero Section Konselor & Metadata Sesi
+                    SliverToBoxAdapter(
+                      child: ColoredBox(
+                        color: AppColors.forestGreen,
+                        child: TeduhScrollFadeSection(
+                          scrollProgress: _scrollProgress,
+                          child: DefaultHeroSection(
+                            backgroundColor: AppColors.forestGreen,
+                            leading: ProfileAvatar(
+                              avatarAsset: counselor.avatarAsset,
+                              size: 58,
+                              borderColor: AppColors.sageGreen,
+                              borderWidth: 2,
+                            ),
+                            title: 'Counselor Notes',
+                            subtitle: '${counselor.name} • ${counselor.role}',
+                            metadataItems: [
+                              TeduhMetaItem(
+                                icon: Icons.calendar_today_outlined,
+                                label: slot.formattedDateOnly,
+                              ),
+                              TeduhMetaItem(
+                                icon: Icons.access_time_rounded,
+                                label: slot.timeSlot,
+                              ),
+                            ],
+                            statusPills: [
+                              Pill(
+                                icon: Icons.notes_rounded,
+                                label: '${notes.length} Catatan Konselor',
+                                backgroundColor: AppColors.softMint,
+                                foregroundColor: AppColors.forestGreen,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Zona 2 (Warm Ivory): Lembar Bacaan Catatan Konselor
+                    SliverToBoxAdapter(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Container(
+                          width: double.infinity,
+                          color: AppColors.warmIvory,
+                          padding: EdgeInsets.only(bottom: 24 + bottomInset),
+                          child: notes.isEmpty
+                              ? _buildEmptyNotes(textTheme)
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: notes.map((note) {
+                                    return DefaultSection(
+                                      leading: Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.softMint,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.assignment_outlined,
+                                          size: 18,
+                                          color: AppColors.forestGreen,
+                                        ),
+                                      ),
+                                      title: note.formattedDate,
+                                      titleStyle: textTheme.titleMedium,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 24,
+                                        vertical: 20,
+                                      ),
+                                      headerSpacing: 12,
+                                      showBottomDivider: true,
+                                      child: EditorialHighlight(
+                                        accentColor: AppColors.lightForestGreen,
+                                        child: Text(
+                                          note.content,
+                                          style: textTheme.bodyLarge,
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyNotes(TextTheme textTheme) {
+    return DefaultSection(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 56),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: const BoxDecoration(
+                color: AppColors.softMint,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.assignment_outlined,
+                size: 30,
+                color: AppColors.forestGreen,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Belum ada catatan',
+              textAlign: TextAlign.center,
+              style: textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Belum ada catatan dari konselor untuk sesi ini.',
+              textAlign: TextAlign.center,
+              style: textTheme.bodyMedium,
+            ),
+          ],
         ),
       ),
     );

@@ -1,20 +1,35 @@
+/// Kartu tiket voucher yang mewarisi [DefaultCard] dan menggunakan [Pill].
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/voucher.dart';
+import '../../../widgets/cards/default_card.dart';
+import '../../../widgets/common/pill.dart';
 
-class VoucherTicketCard extends StatelessWidget {
+/// Menampilkan voucher diskon berbentuk tiket dengan potongan kiri-kanan,
+/// kode promo, dan tombol aksi penggunaan.
+class VoucherTicketCard extends DefaultCard {
   final Voucher voucher;
   final VoidCallback? onUsePressed;
 
-  const VoucherTicketCard({
+  VoucherTicketCard({
     super.key,
     required this.voucher,
     this.onUsePressed,
-  });
+    super.margin,
+  }) : super(
+         backgroundColor: voucher.isAvailable
+             ? AppColors.pureWhite
+             : AppColors.offWhite,
+         borderRadius: 18,
+         padding: EdgeInsets.zero,
+       );
 
   @override
-  Widget build(BuildContext context) {
+  Widget buildCardBody(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final isAvailable = voucher.isAvailable;
     final isPercentage = voucher.discountType == VoucherDiscountType.percentage;
 
@@ -25,198 +40,137 @@ class VoucherTicketCard extends StatelessWidget {
         : const Color(0xFFDCEAD1);
 
     final iconColor = !isAvailable
-        ? const Color(0xFF9E9E9E)
+        ? AppColors.mutedText
         : isPercentage
         ? const Color(0xFF9C7A3C)
         : AppColors.forestGreen;
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: isAvailable ? AppColors.pureWhite : AppColors.offWhite,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.forestGreen.withValues(alpha: 0.22),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.07),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(17),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Bagian Kiri (Ikon Tiket & Label Potongan)
-              Container(
-                width: 88,
-                color: leftBandColor,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 14,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Bagian Kiri (Ikon Tiket & Label Potongan)
+          Container(
+            width: 88,
+            color: leftBandColor,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.confirmation_number_rounded,
+                  size: 32,
+                  color: iconColor,
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.confirmation_number_rounded,
-                      size: 32,
-                      color: iconColor,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      voucher.formattedDiscountBadge,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: iconColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Pemisah Vertikal Putus-Putus dengan Notch Atas & Bawah
-              SizedBox(
-                width: 16,
-                child: CustomPaint(
-                  painter: _TicketDividerPainter(
-                    notchFillColor: AppColors.offWhite,
-                    dashColor: AppColors.forestGreen.withValues(alpha: 0.35),
+                const SizedBox(height: 6),
+                Text(
+                  voucher.formattedDiscountBadge,
+                  textAlign: TextAlign.center,
+                  style: textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: iconColor,
                   ),
                 ),
-              ),
+              ],
+            ),
+          ),
 
-              // Bagian Kanan (Judul, Deskripsi, Masa Berlaku, Tombol Pakai)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 14, 14, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          // Pemisah Vertikal Putus-Putus dengan Notch Atas & Bawah
+          SizedBox(
+            width: 16,
+            child: CustomPaint(
+              painter: _TicketDividerPainter(
+                notchFillColor: AppColors.warmIvory,
+                dashColor: AppColors.forestGreen.withValues(alpha: 0.32),
+              ),
+            ),
+          ),
+
+          // Bagian Kanan (Judul, Deskripsi, Masa Berlaku, Tombol Pakai)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 14, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    voucher.title,
+                    style: textTheme.titleMedium?.copyWith(
+                      fontSize: 15.5,
+                      color: isAvailable
+                          ? AppColors.forestGreen
+                          : AppColors.mutedText,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    voucher.description,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: isAvailable
+                          ? AppColors.bodyText
+                          : AppColors.mutedText,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(voucher.formattedExpiry, style: textTheme.labelSmall),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        voucher.title,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: isAvailable
-                              ? const Color(0xFF1E1E1E)
-                              : const Color(0xFF7A7E75),
+                      Pill(
+                        label: voucher.code,
+                        backgroundColor: AppColors.warmIvory,
+                        foregroundColor: AppColors.mutedText,
+                        borderColor: AppColors.forestGreen.withValues(
+                          alpha: 0.2,
+                        ),
+                        borderRadius: 10,
+                        fontSize: 11,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        voucher.description,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.35,
-                          color: isAvailable
-                              ? const Color(0xFF383329)
-                              : const Color(0xFF8C9087),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        voucher.formattedExpiry,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF8C9087),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.offWhite,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: AppColors.forestGreen.withValues(
-                                  alpha: 0.2,
-                                ),
+                      if (isAvailable)
+                        SizedBox(
+                          height: 32,
+                          child: ElevatedButton(
+                            onPressed: onUsePressed,
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(74, 32),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
                               ),
                             ),
-                            child: Text(
-                              voucher.code,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.4,
-                                color: Color(0xFF5A5E56),
-                              ),
+                            child: const Text(
+                              'Pakai',
+                              style: TextStyle(fontSize: 12.5),
                             ),
                           ),
-                          if (isAvailable)
-                            SizedBox(
-                              height: 32,
-                              child: ElevatedButton(
-                                onPressed: onUsePressed,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.sageGreen,
-                                  foregroundColor: AppColors.forestGreen,
-                                  minimumSize: const Size(74, 32),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Pakai',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.forestGreen,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: voucher.isUsed
-                                    ? const Color(0xFFD8E8C8)
-                                    : const Color(0xFFF8C6C6),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                voucher.isUsed ? 'Terpakai' : 'Kedaluwarsa',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: voucher.isUsed
-                                      ? const Color(0xFF4A7729)
-                                      : const Color(0xFFC63D3D),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                        )
+                      else
+                        Pill(
+                          label: voucher.isUsed ? 'Terpakai' : 'Kedaluwarsa',
+                          backgroundColor: voucher.isUsed
+                              ? const Color(0xFFD8E8C8)
+                              : const Color(0xFFF8C6C6),
+                          foregroundColor: voucher.isUsed
+                              ? const Color(0xFF4A7729)
+                              : AppColors.errorRed,
+                          borderRadius: 12,
+                          fontSize: 11,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                        ),
                     ],
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

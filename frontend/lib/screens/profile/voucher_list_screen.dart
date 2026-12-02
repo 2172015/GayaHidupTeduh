@@ -1,10 +1,18 @@
+/// Halaman daftar voucher promo pengguna dengan filter [Pill].
+library;
+
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/navigation/app_navigator.dart';
+import '../../core/theme/app_colors.dart';
 import '../../models/voucher.dart';
 import '../../services/voucher_service.dart';
+import '../../widgets/common/pill.dart';
+import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/common/teduh_scroll_header.dart';
 import '../../widgets/navigation/bottom_navigation_bar.dart';
+import '../../widgets/sections/default_hero_section.dart';
+import '../../widgets/sections/default_section.dart';
 import 'widgets/voucher_ticket_card.dart';
 
 class VoucherListScreen extends StatefulWidget {
@@ -22,16 +30,40 @@ class VoucherListScreen extends StatefulWidget {
 }
 
 class _VoucherListScreenState extends State<VoucherListScreen> {
+  static const double _collapseDistance = 120.0;
+
   late final VoucherService _voucherService;
+  final ScrollController _scrollController = ScrollController();
+
   List<Voucher> _vouchers = [];
   bool _showAvailableTab = true;
+  double _scrollProgress = 0.0;
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
     _voucherService = widget.voucherService ?? MockVoucherService();
+    _scrollController.addListener(_onScroll);
     _loadVouchers();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final nextProgress = (_scrollController.offset / _collapseDistance).clamp(
+      0.0,
+      1.0,
+    );
+    if ((nextProgress - _scrollProgress).abs() > 0.01) {
+      setState(() => _scrollProgress = nextProgress);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadVouchers() async {
@@ -59,161 +91,15 @@ class _VoucherListScreenState extends State<VoucherListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final availableList = _vouchers.where((v) => v.isAvailable).toList();
     final historyList = _vouchers.where((v) => !v.isAvailable).toList();
     final displayedList = _showAvailableTab ? availableList : historyList;
 
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: [0.0, 0.48, 1.0],
-            colors: [AppColors.offWhite, AppColors.offWhite, Color(0xFF9AB08A)],
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Top Bar
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 24, 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        color: AppColors.forestGreen,
-                        size: 20,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    const Expanded(
-                      child: Text(
-                        'Voucher Saya',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.forestGreen,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 28),
-                  ],
-                ),
-              ),
-
-              // Toggle Tabs (Tersedia & Riwayat)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
-                child: Container(
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.pureWhite,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: AppColors.forestGreen.withValues(alpha: 0.4),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(() => _showAvailableTab = true),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: _showAvailableTab
-                                  ? AppColors.forestGreen
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              'Tersedia (${availableList.length})',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: _showAvailableTab
-                                    ? AppColors.pureWhite
-                                    : AppColors.forestGreen,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () =>
-                              setState(() => _showAvailableTab = false),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: !_showAvailableTab
-                                  ? AppColors.forestGreen
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              'Riwayat (${historyList.length})',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: !_showAvailableTab
-                                    ? AppColors.pureWhite
-                                    : AppColors.forestGreen,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Daftar Voucher
-              Expanded(
-                child: _isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.forestGreen,
-                        ),
-                      )
-                    : displayedList.isEmpty
-                    ? Center(
-                        child: Text(
-                          _showAvailableTab
-                              ? 'Belum ada voucher tersedia saat ini.'
-                              : 'Belum ada riwayat penggunaan voucher.',
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            color: Color(0xFF383329),
-                          ),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                        itemCount: displayedList.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 14),
-                        itemBuilder: (context, index) {
-                          final voucher = displayedList[index];
-                          return VoucherTicketCard(
-                            voucher: voucher,
-                            onUsePressed: voucher.isAvailable
-                                ? () => _useVoucherAndBook(voucher)
-                                : null,
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return TeduhScaffold(
+      backgroundColor: AppColors.forestGreen,
+      useGradient: false,
+      safeAreaTop: false,
       bottomNavigationBar: TeduhBottomNav(
         currentIndex: 3,
         onTap: (index) => AppNavigator.onBottomNavTapped(
@@ -222,6 +108,190 @@ class _VoucherListScreenState extends State<VoucherListScreen> {
           targetIndex: index,
         ),
       ),
+      body: Column(
+        children: [
+          TeduhScrollHeader(
+            title: 'Voucher Saya',
+            scrollProgress: _scrollProgress,
+            showBackButton: true,
+            initialBackgroundColor: AppColors.forestGreen,
+            scrolledBackgroundColor: AppColors.forestGreen,
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return CustomScrollView(
+                  controller: _scrollController,
+                  physics: const ClampingScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: ColoredBox(
+                        color: AppColors.forestGreen,
+                        child: TeduhScrollFadeSection(
+                          scrollProgress: _scrollProgress,
+                          child: DefaultHeroSection(
+                            backgroundColor: AppColors.forestGreen,
+                            title: 'Voucher Saya',
+                            titleStyle: textTheme.displaySmall,
+                            subtitle: 'Gunakan voucher potongan untuk sesi konseling berikutnya',
+                          ),
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Container(
+                          width: double.infinity,
+                          color: AppColors.warmIvory,
+                          padding: const EdgeInsets.only(top: 18, bottom: 28),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Filter Pill Tersedia / Riwayat
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                padding: const EdgeInsets.fromLTRB(
+                                  24,
+                                  0,
+                                  24,
+                                  18,
+                                ),
+                                child: Row(
+                                  children: [
+                                    _buildTabPill(
+                                      label:
+                                          'Tersedia (${availableList.length})',
+                                      isSelected: _showAvailableTab,
+                                      onTap: () => setState(
+                                        () => _showAvailableTab = true,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    _buildTabPill(
+                                      label: 'Riwayat (${historyList.length})',
+                                      isSelected: !_showAvailableTab,
+                                      onTap: () => setState(
+                                        () => _showAvailableTab = false,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+
+                              if (_isLoading)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 64),
+                                  child: Center(
+                                    child: CircularProgressIndicator(
+                                      color: AppColors.forestGreen,
+                                    ),
+                                  ),
+                                )
+                              else if (displayedList.isEmpty)
+                                DefaultSection(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 48,
+                                  ),
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 60,
+                                          height: 60,
+                                          decoration: const BoxDecoration(
+                                            color: AppColors.softMint,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.confirmation_number_outlined,
+                                            size: 30,
+                                            color: AppColors.forestGreen,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                        Text(
+                                          _showAvailableTab
+                                              ? 'Belum ada voucher tersedia'
+                                              : 'Belum ada riwayat voucher',
+                                          textAlign: TextAlign.center,
+                                          style: textTheme.titleMedium,
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          _showAvailableTab
+                                              ? 'Belum ada voucher tersedia saat ini.'
+                                              : 'Voucher yang sudah dipakai atau kedaluwarsa akan tampil di sini.',
+                                          textAlign: TextAlign.center,
+                                          style: textTheme.bodyMedium,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              else
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                  ),
+                                  child: Column(
+                                    children: displayedList.asMap().entries.map(
+                                      (entry) {
+                                        final isLast =
+                                            entry.key ==
+                                            displayedList.length - 1;
+                                        final voucher = entry.value;
+                                        return VoucherTicketCard(
+                                          voucher: voucher,
+                                          margin: EdgeInsets.only(
+                                            bottom: isLast ? 0 : 14,
+                                          ),
+                                          onUsePressed: voucher.isAvailable
+                                              ? () =>
+                                                    _useVoucherAndBook(voucher)
+                                              : null,
+                                        );
+                                      },
+                                    ).toList(),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabPill({
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Pill(
+      label: label,
+      backgroundColor: isSelected ? AppColors.forestGreen : AppColors.pureWhite,
+      foregroundColor: isSelected ? AppColors.pureWhite : AppColors.forestGreen,
+      borderColor: isSelected
+          ? AppColors.forestGreen
+          : AppColors.forestGreen.withValues(alpha: 0.25),
+      borderRadius: 18,
+      fontSize: 13.5,
+      animate: true,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      onTap: onTap,
     );
   }
 }

@@ -1,14 +1,25 @@
+/// Widget kalender bulanan untuk memilih tanggal sesi pada modal kalender.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 
+/// Kalender bulanan interaktif yang menonaktifkan tanggal sebelum [minDate].
 class BookingCalendarCard extends StatefulWidget {
+  /// Tanggal yang sedang terpilih.
   final DateTime selectedDate;
+
+  /// Batas tanggal paling awal yang boleh dipilih (inklusif).
+  final DateTime? minDate;
+
+  /// Callback saat pengguna memilih tanggal yang valid.
   final ValueChanged<DateTime> onDateSelected;
 
   const BookingCalendarCard({
     super.key,
     required this.selectedDate,
+    this.minDate,
     required this.onDateSelected,
   });
 
@@ -21,18 +32,18 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
   late int _displayedMonth;
 
   static const List<String> _months = [
-    'January',
-    'February',
-    'March',
+    'Januari',
+    'Februari',
+    'Maret',
     'April',
-    'May',
-    'June',
-    'July',
-    'August',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
     'September',
-    'October',
+    'Oktober',
     'November',
-    'December',
+    'Desember',
   ];
 
   static const List<String> _weekdays = [
@@ -45,6 +56,11 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
     'Sat',
   ];
 
+  DateTime _normalize(DateTime d) {
+    final local = d.toLocal();
+    return DateTime(local.year, local.month, local.day);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -52,59 +68,89 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
     _displayedMonth = widget.selectedDate.month;
   }
 
+  bool _isDateEnabled(DateTime cellDate) {
+    if (widget.minDate == null) return true;
+    return !cellDate.isBefore(_normalize(widget.minDate!));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final firstDayOfMonth = DateTime(_displayedYear, _displayedMonth, 1);
-    final leadingEmptyCells = firstDayOfMonth.weekday % 7; // Sunday = 0
+    final leadingEmptyCells = firstDayOfMonth.weekday % 7;
     final daysInMonth = DateTime(_displayedYear, _displayedMonth + 1, 0).day;
     final totalCells = leadingEmptyCells + daysInMonth;
+
+    final minNorm = widget.minDate != null ? _normalize(widget.minDate!) : null;
+    final canGoPrevMonth =
+        minNorm == null ||
+        DateTime(
+          _displayedYear,
+          _displayedMonth,
+        ).isAfter(DateTime(minNorm.year, minNorm.month));
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.offWhite,
+        color: AppColors.pureWhite,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: AppColors.forestGreen.withValues(alpha: 0.35),
+          color: AppColors.forestGreen.withValues(alpha: 0.22),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // Dropdown Bulan & Tahun Pill
+          // Navigasi Bulan & Tahun
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildPillDropdown<int>(
-                value: _displayedMonth,
-                items: List.generate(
-                  12,
-                  (i) =>
-                      DropdownMenuItem(value: i + 1, child: Text(_months[i])),
+              IconButton(
+                tooltip: 'Bulan Sebelumnya',
+                icon: Icon(
+                  Icons.chevron_left_rounded,
+                  color: canGoPrevMonth
+                      ? AppColors.forestGreen
+                      : AppColors.forestGreen.withValues(alpha: 0.22),
                 ),
-                onChanged: (val) {
-                  if (val != null) setState(() => _displayedMonth = val);
-                },
+                onPressed: canGoPrevMonth
+                    ? () {
+                        setState(() {
+                          if (_displayedMonth == 1) {
+                            _displayedMonth = 12;
+                            _displayedYear -= 1;
+                          } else {
+                            _displayedMonth -= 1;
+                          }
+                        });
+                      }
+                    : null,
               ),
-              const SizedBox(width: 10),
-              _buildPillDropdown<int>(
-                value: _displayedYear,
-                items: [2026, 2027]
-                    .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
-                    .toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => _displayedYear = val);
+              Text(
+                '${_months[_displayedMonth - 1]} $_displayedYear',
+                style: textTheme.titleMedium,
+              ),
+              IconButton(
+                tooltip: 'Bulan Berikutnya',
+                icon: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.forestGreen,
+                ),
+                onPressed: () {
+                  setState(() {
+                    if (_displayedMonth == 12) {
+                      _displayedMonth = 1;
+                      _displayedYear += 1;
+                    } else {
+                      _displayedMonth += 1;
+                    }
+                  });
                 },
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
           // Header Nama Hari (Sun - Sat)
           Row(
@@ -114,10 +160,9 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
                     child: Center(
                       child: Text(
                         d,
-                        style: const TextStyle(
-                          fontSize: 13,
+                        style: textTheme.bodySmall?.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF4F554B),
+                          color: AppColors.forestGreen.withValues(alpha: 0.78),
                         ),
                       ),
                     ),
@@ -125,7 +170,7 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
                 )
                 .toList(),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
           // Grid Tanggal
           GridView.builder(
@@ -143,31 +188,34 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
               }
               final day = index - leadingEmptyCells + 1;
               final cellDate = DateTime(_displayedYear, _displayedMonth, day);
+              final isEnabled = _isDateEnabled(cellDate);
               final isSelected =
                   cellDate.year == widget.selectedDate.year &&
                   cellDate.month == widget.selectedDate.month &&
                   cellDate.day == widget.selectedDate.day;
 
               return GestureDetector(
-                onTap: () => widget.onDateSelected(cellDate),
+                onTap: isEnabled ? () => widget.onDateSelected(cellDate) : null,
                 child: Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: isSelected
-                        ? const Color(0xFFD6D8D3)
+                        ? AppColors.sageGreen
                         : Colors.transparent,
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     '$day',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 14.5,
                       fontWeight: isSelected
                           ? FontWeight.w700
                           : FontWeight.w400,
                       color: isSelected
-                          ? const Color(0xFF1E1E1E)
-                          : const Color(0xFF8C9087),
+                          ? AppColors.forestGreen
+                          : !isEnabled
+                          ? const Color(0xFFBDBDBD).withValues(alpha: 0.55)
+                          : AppColors.bodyText,
                     ),
                   ),
                 ),
@@ -175,34 +223,6 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
             },
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildPillDropdown<T>({
-    required T value,
-    required List<DropdownMenuItem<T>> items,
-    required ValueChanged<T?> onChanged,
-  }) {
-    return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFD9DBD6),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: value,
-          icon: const SizedBox.shrink(),
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            color: Color(0xFF5A5E56),
-          ),
-          items: items,
-          onChanged: onChanged,
-        ),
       ),
     );
   }

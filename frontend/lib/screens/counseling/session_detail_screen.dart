@@ -1,25 +1,42 @@
+/// Halaman detail satu sesi konseling (jadwal, ruang meet, catatan, & ulasan).
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/navigation/app_navigator.dart';
+import '../../core/theme/app_colors.dart';
 import '../../models/counseling_booking.dart';
 import '../../models/counseling_session_status.dart';
 import '../../models/counselor.dart';
 import '../../services/counseling_service.dart';
+import '../../widgets/cards/default_card.dart';
+import '../../widgets/common/pill.dart';
+import '../../widgets/common/profile_avatar.dart';
 import '../../widgets/common/star_rating_selector.dart';
 import '../../widgets/common/teduh_bottom_action_bar.dart';
-import '../../widgets/common/teduh_loading_overlay.dart';
 import '../../widgets/common/teduh_confirm_dialog.dart';
+import '../../widgets/common/teduh_loading_overlay.dart';
+import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/common/teduh_scroll_header.dart';
 import '../../widgets/inputs/teduh_review_text_field.dart';
 import '../../widgets/navigation/bottom_navigation_bar.dart';
-import '../mailbox/session_mailbox_screen.dart';
+import '../../widgets/sections/default_hero_section.dart';
+import '../../widgets/sections/default_section.dart';
+import '../mailbox/mail_screen.dart';
 import '../payment/checkout_screen.dart';
 import 'counselor_notes_screen.dart';
 
+/// Layar detail lengkap satu sesi [CounselingBooking] dengan header terpadu,
+/// informasi jadwal konselor, tautan pertemuan daring, dan form ulasan.
 class SessionDetailScreen extends StatefulWidget {
+  /// ID pengguna aktif.
   final String userId;
+
+  /// Data pemesanan sesi konseling yang dibuka.
   final CounselingBooking booking;
+
+  /// Layanan data konseling.
   final CounselingService counselingService;
 
   const SessionDetailScreen({
@@ -34,8 +51,13 @@ class SessionDetailScreen extends StatefulWidget {
 }
 
 class _SessionDetailScreenState extends State<SessionDetailScreen> {
-  late CounselingBooking _booking;
+  static const double _collapseDistance = 145.0;
+
+  final ScrollController _scrollController = ScrollController();
   final _reviewController = TextEditingController();
+
+  late CounselingBooking _booking;
+  double _scrollProgress = 0.0;
   int _selectedRating = 5;
   bool _isSubmitting = false;
 
@@ -49,10 +71,24 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     if (_booking.userReview != null) {
       _reviewController.text = _booking.userReview!;
     }
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final nextProgress = (_scrollController.offset / _collapseDistance).clamp(
+      0.0,
+      1.0,
+    );
+    if ((nextProgress - _scrollProgress).abs() > 0.01) {
+      setState(() => _scrollProgress = nextProgress);
+    }
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     _reviewController.dispose();
     super.dispose();
   }
@@ -68,10 +104,12 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   }
 
   void _showOnlineMeetPopup() {
+    final textTheme = Theme.of(context).textTheme;
+
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: AppColors.offWhite,
+        backgroundColor: AppColors.warmIvory,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         child: Padding(
           padding: const EdgeInsets.all(22),
@@ -79,51 +117,39 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.videocam_rounded,
                     color: AppColors.forestGreen,
                     size: 26,
                   ),
-                  SizedBox(width: 10),
-                  Text(
-                    'Online Counseling Room',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.forestGreen,
-                    ),
-                  ),
+                  const SizedBox(width: 10),
+                  Text('Online Counseling Room', style: textTheme.titleMedium),
                 ],
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Gunakan tautan di bawah ini untuk bergabung ke ruang konseling online bersama konselormu:',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.4,
-                  color: Color(0xFF383329),
-                ),
+                style: textTheme.bodyMedium,
               ),
               const SizedBox(height: 12),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 10,
+                  vertical: 11,
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.pureWhite,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: AppColors.forestGreen.withValues(alpha: 0.3),
+                    color: AppColors.forestGreen.withValues(alpha: 0.25),
                   ),
                 ),
                 child: Text(
                   _booking.meetLink,
-                  style: const TextStyle(
-                    fontSize: 13,
+                  style: textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: AppColors.forestGreen,
                   ),
@@ -140,23 +166,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                       },
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 44),
-                        side: const BorderSide(color: AppColors.forestGreen),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(22),
-                        ),
                       ),
-                      icon: const Icon(
-                        Icons.copy_rounded,
-                        size: 16,
-                        color: AppColors.forestGreen,
-                      ),
-                      label: const Text(
-                        'Salin Link',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.forestGreen,
-                        ),
-                      ),
+                      icon: const Icon(Icons.copy_rounded, size: 17),
+                      label: const Text('Salin Link'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -173,17 +185,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                       },
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size(0, 44),
-                        backgroundColor: AppColors.forestGreen,
-                        foregroundColor: AppColors.pureWhite,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(22),
-                        ),
                       ),
-                      child: const Text(
-                        'Open',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
+                      child: const Text('Open'),
                     ),
                   ),
                 ],
@@ -217,6 +220,13 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
       _booking = updated;
       _isSubmitting = false;
     });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Sesi konseling berhasil dibatalkan.'),
+        backgroundColor: AppColors.forestGreen,
+      ),
+    );
   }
 
   Future<void> _completePayment() async {
@@ -270,492 +280,29 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final slot = _booking.primaryItem;
     final counselor = slot.counselor;
     final status = _booking.status;
+
     final isPending = status == CounselingSessionStatus.pendingPayment;
     final isScheduled = status == CounselingSessionStatus.scheduled;
     final isCompleted = status == CounselingSessionStatus.completed;
 
     return TeduhLoadingOverlay(
       isLoading: _isSubmitting,
-      message: 'Mengirim ulasan...',
-      child: Scaffold(
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [0.0, 0.48, 1.0],
-              colors: [
-                AppColors.offWhite,
-                AppColors.offWhite,
-                Color(0xFF9AB08A),
-              ],
-            ),
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 24, 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: AppColors.forestGreen,
-                          size: 20,
-                        ),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      const Expanded(
-                        child: Text(
-                          'Session Details',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.forestGreen,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 28),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 64,
-                              height: 64,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppColors.sageGreen.withValues(
-                                  alpha: 0.35,
-                                ),
-                              ),
-                              child: ClipOval(
-                                child: Image.asset(
-                                  counselor.avatarAsset,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => const Icon(
-                                    Icons.person_rounded,
-                                    size: 34,
-                                    color: AppColors.forestGreen,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    counselor.name,
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.forestGreen,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    counselor.role,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      color: Color(0xFF383329),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: status.backgroundColor,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Text(
-                                status.label,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: status.textColor,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        Container(
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: AppColors.offWhite,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: AppColors.forestGreen.withValues(
-                                alpha: 0.2,
-                              ),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.all(18),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.event_available_rounded,
-                                      size: 46,
-                                      color: Color(0xFF383329),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            slot.formattedDateOnly,
-                                            style: const TextStyle(
-                                              fontSize: 16.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: Color(0xFF383329),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            slot.timeSlot,
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              color: Color(0xFF383329),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 11,
-                                ),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFF2ECE1),
-                                  borderRadius: BorderRadius.vertical(
-                                    bottom: Radius.circular(20),
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  'Session ID: ${_booking.sessionId}',
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFFB5AE9F),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (isScheduled) ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 48,
-                                  child: ElevatedButton.icon(
-                                    onPressed: _showOnlineMeetPopup,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.forestGreen,
-                                      foregroundColor: AppColors.pureWhite,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.videocam_rounded,
-                                      color: AppColors.sageGreen,
-                                      size: 24,
-                                    ),
-                                    label: const Text(
-                                      'Join Online Meet',
-                                      style: TextStyle(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.pureWhite,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              SizedBox(
-                                width: 48,
-                                height: 48,
-                                child: OutlinedButton(
-                                  onPressed: _copyMeetLink,
-                                  style: OutlinedButton.styleFrom(
-                                    padding: EdgeInsets.zero,
-                                    backgroundColor: AppColors.offWhite,
-                                    minimumSize: const Size(48, 48),
-                                    side: const BorderSide(
-                                      color: AppColors.forestGreen,
-                                      width: 1.5,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.copy_rounded,
-                                    color: AppColors.forestGreen,
-                                    size: 20,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                        if (isScheduled || isCompleted) ...[
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _buildActionSquareCard(
-                                  icon: Icons.mail_outline_rounded,
-                                  label: 'Mailbox',
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => SessionMailboxScreen(
-                                          booking: _booking,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: _buildActionSquareCard(
-                                  icon: Icons.assignment_outlined,
-                                  label: 'Counselor Notes',
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => CounselorNotesScreen(
-                                          booking: _booking,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: AppColors.offWhite,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: AppColors.forestGreen.withValues(
-                                alpha: 0.2,
-                              ),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Payment Details',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.forestGreen,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Session Fee',
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      color: Color(0xFF1E1E1E),
-                                    ),
-                                  ),
-                                  Text(
-                                    Counselor.formatRupiah(slot.fee),
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: Color(0xFF1E1E1E),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Divider(
-                                height: 20,
-                                color: AppColors.forestGreen.withValues(
-                                  alpha: 0.2,
-                                ),
-                              ),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Total Amount',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.forestGreen,
-                                    ),
-                                  ),
-                                  Text(
-                                    Counselor.formatRupiah(
-                                      _booking.totalAmount,
-                                    ),
-                                    style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.forestGreen,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (isScheduled) ...[
-                          const SizedBox(height: 16),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: OutlinedButton(
-                              onPressed: _isSubmitting ? null : _cancelSession,
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: const Color(0xFFF8BDBD),
-                                foregroundColor: const Color(0xFFE05252),
-                                minimumSize: const Size(110, 36),
-                                side: const BorderSide(
-                                  color: Color(0xFFE05252),
-                                  width: 1.4,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: const Text(
-                                'Batalkan',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        if (isCompleted) ...[
-                          const SizedBox(height: 20),
-                          const Text(
-                            'Beri Ulasan Sesi Ini',
-                            style: TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.forestGreen,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          StarRatingSelector(
-                            rating: _selectedRating,
-                            onRatingChanged: _booking.hasSubmittedReview
-                                ? null
-                                : (r) => setState(() => _selectedRating = r),
-                          ),
-                          const SizedBox(height: 10),
-                          TeduhReviewTextField(
-                            controller: _reviewController,
-                            enabled: !_booking.hasSubmittedReview,
-                          ),
-                          if (!_booking.hasSubmittedReview) ...[
-                            const SizedBox(height: 12),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 44,
-                              child: ElevatedButton(
-                                onPressed: _isSubmitting ? null : _submitReview,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.forestGreen,
-                                  foregroundColor: AppColors.pureWhite,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(22),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Kirim Ulasan',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.pureWhite,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                if (isPending)
-                  TeduhBottomActionBar.primary(
-                    label: 'Selesaikan Pembayaran',
-                    onPressed: _completePayment,
-                  ),
-              ],
-            ),
-          ),
-        ),
+      message: 'Memproses sesi...',
+      child: TeduhScaffold(
+        backgroundColor: AppColors.forestGreen,
+        useGradient: false,
+        safeAreaTop: false,
+        bottomActionBar: isPending
+            ? TeduhBottomActionBar.primary(
+                label: 'Selesaikan Pembayaran',
+                onPressed: _completePayment,
+              )
+            : null,
         bottomNavigationBar: isPending
             ? null
             : TeduhBottomNav(
@@ -766,49 +313,403 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                   targetIndex: index,
                 ),
               ),
-      ),
-    );
-  }
-
-  Widget _buildActionSquareCard({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        height: 112,
-        decoration: BoxDecoration(
-          color: AppColors.offWhite,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: AppColors.forestGreen.withValues(alpha: 0.2),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        body: Column(
           children: [
-            Icon(icon, size: 36, color: const Color(0xFF383329)),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF383329),
+            // Header Forest Green Konsisten
+            TeduhScrollHeader(
+              title: 'Session Details',
+              scrollProgress: _scrollProgress,
+              showBackButton: true,
+              initialBackgroundColor: AppColors.forestGreen,
+              scrolledBackgroundColor: AppColors.forestGreen,
+              fadeActionsWithScroll: true,
+              actions: [
+                if (isScheduled)
+                  TeduhHeaderCircleButton(
+                    icon: Icons.videocam_rounded,
+                    iconColor: AppColors.forestGreen,
+                    backgroundColor: AppColors.sageGreen,
+                    tooltip: 'Join Online Meet',
+                    onPressed: _showOnlineMeetPopup,
+                  ),
+              ],
+            ),
+
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return CustomScrollView(
+                    controller: _scrollController,
+                    physics: const ClampingScrollPhysics(),
+                    slivers: [
+                      // Zona 1 (Forest Green): Hero Section Profil Konselor, Jadwal & Status
+                      SliverToBoxAdapter(
+                        child: ColoredBox(
+                          color: AppColors.forestGreen,
+                          child: TeduhScrollFadeSection(
+                            scrollProgress: _scrollProgress,
+                            child: DefaultHeroSection(
+                              backgroundColor: AppColors.forestGreen,
+                              leading: ProfileAvatar(
+                                avatarAsset: counselor.avatarAsset,
+                                size: 64,
+                                borderColor: AppColors.sageGreen,
+                                borderWidth: 2,
+                              ),
+                              title: counselor.name,
+                              subtitle: counselor.role,
+                              metadataItems: [
+                                TeduhMetaItem(
+                                  icon: Icons.calendar_today_outlined,
+                                  label: slot.formattedDateOnly,
+                                ),
+                                TeduhMetaItem(
+                                  icon: Icons.access_time_rounded,
+                                  label: slot.timeSlot,
+                                ),
+                                TeduhMetaItem(
+                                  icon: Icons.tag_rounded,
+                                  label: _booking.sessionId,
+                                ),
+                              ],
+                              statusPills: [
+                                Pill(
+                                  label: status.label,
+                                  backgroundColor: status.backgroundColor,
+                                  foregroundColor: status.textColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ],
+                              extraContent: isScheduled
+                                  ? Row(
+                                      children: [
+                                        Expanded(
+                                          child: SizedBox(
+                                            height: 46,
+                                            child: ElevatedButton.icon(
+                                              onPressed: _showOnlineMeetPopup,
+                                              icon: const Icon(
+                                                Icons.videocam_rounded,
+                                                size: 22,
+                                              ),
+                                              label: const Text(
+                                                'Join Online Meet',
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        SizedBox(
+                                          width: 46,
+                                          height: 46,
+                                          child: OutlinedButton(
+                                            onPressed: _copyMeetLink,
+                                            style: OutlinedButton.styleFrom(
+                                              padding: EdgeInsets.zero,
+                                              backgroundColor: AppColors
+                                                  .pureWhite
+                                                  .withValues(alpha: 0.14),
+                                              foregroundColor:
+                                                  AppColors.pureWhite,
+                                              minimumSize: const Size(46, 46),
+                                              side: BorderSide(
+                                                color: AppColors.pureWhite
+                                                    .withValues(alpha: 0.35),
+                                                width: 1.4,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(23),
+                                              ),
+                                            ),
+                                            child: const Icon(
+                                              Icons.copy_rounded,
+                                              size: 20,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      // Zona 2 (Warm Ivory): Layanan Sesi, Rincian Pembayaran & Ulasan
+                      SliverToBoxAdapter(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: Container(
+                            width: double.infinity,
+                            color: AppColors.warmIvory,
+                            padding: EdgeInsets.only(
+                              top: 4,
+                              bottom: 28 + (isPending ? 0 : bottomInset),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // Akses Cepat Mailbox & Counselor Notes
+                                if (isScheduled || isCompleted)
+                                  DefaultSection(
+                                    title: 'Layanan Sesi',
+                                    titleStyle: textTheme.titleLarge,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      24,
+                                      20,
+                                      24,
+                                      20,
+                                    ),
+                                    headerSpacing: 14,
+                                    showBottomDivider: true,
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: _buildActionSquareCard(
+                                            context,
+                                            icon: Icons.mail_outline_rounded,
+                                            label: 'Mail',
+                                            onTap: () {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute<void>(
+                                                  builder: (_) => MailScreen(
+                                                    booking: _booking,
+                                                    currentUserId:
+                                                        widget.userId,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: _buildActionSquareCard(
+                                            context,
+                                            icon: Icons.assignment_outlined,
+                                            label: 'Counselor Notes',
+                                            onTap: () {
+                                              Navigator.push(
+                                                context,
+                                                MaterialPageRoute<void>(
+                                                  builder: (_) =>
+                                                      CounselorNotesScreen(
+                                                        booking: _booking,
+                                                      ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                // Rincian Pembayaran
+                                DefaultSection(
+                                  title: 'Payment Details',
+                                  titleStyle: textTheme.titleLarge,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    24,
+                                    20,
+                                    24,
+                                    20,
+                                  ),
+                                  headerSpacing: 14,
+                                  showBottomDivider:
+                                      isPending || isScheduled || isCompleted,
+                                  child: DefaultCard(
+                                    backgroundColor: AppColors.pureWhite,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              'Session Fee',
+                                              style: textTheme.bodyMedium,
+                                            ),
+                                            Text(
+                                              Counselor.formatRupiah(slot.fee),
+                                              style: textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                        Divider(
+                                          height: 22,
+                                          color: AppColors.forestGreen
+                                              .withValues(alpha: 0.16),
+                                        ),
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              'Total Amount',
+                                              style: textTheme.titleMedium,
+                                            ),
+                                            Text(
+                                              Counselor.formatRupiah(
+                                                _booking.totalAmount,
+                                              ),
+                                              style: textTheme.titleMedium,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+
+                                // Tombol Pembatalan (Khusus Sesi Pending Payment & Scheduled)
+                                if (isPending || isScheduled)
+                                  DefaultSection(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      24,
+                                      18,
+                                      24,
+                                      8,
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: OutlinedButton.icon(
+                                        onPressed: _isSubmitting
+                                            ? null
+                                            : _cancelSession,
+                                        style: OutlinedButton.styleFrom(
+                                          backgroundColor: AppColors.errorRed
+                                              .withValues(alpha: 0.10),
+                                          foregroundColor: AppColors.errorRed,
+                                          minimumSize: const Size(140, 42),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
+                                          side: const BorderSide(
+                                            color: AppColors.errorRed,
+                                            width: 1.4,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              16,
+                                            ),
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.cancel_outlined,
+                                          size: 18,
+                                        ),
+                                        label: const Text('Batalkan Sesi'),
+                                      ),
+                                    ),
+                                  ),
+
+                                // Form Ulasan Sesi (Khusus Sesi Completed)
+                                if (isCompleted)
+                                  DefaultSection(
+                                    title: 'Beri Ulasan Sesi Ini',
+                                    titleStyle: textTheme.titleLarge,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      24,
+                                      20,
+                                      24,
+                                      12,
+                                    ),
+                                    headerSpacing: 12,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        StarRatingSelector(
+                                          rating: _selectedRating,
+                                          onRatingChanged:
+                                              _booking.hasSubmittedReview
+                                              ? null
+                                              : (r) => setState(
+                                                  () => _selectedRating = r,
+                                                ),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        TeduhReviewTextField(
+                                          controller: _reviewController,
+                                          enabled: !_booking.hasSubmittedReview,
+                                        ),
+                                        if (!_booking.hasSubmittedReview) ...[
+                                          const SizedBox(height: 14),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            height: 46,
+                                            child: ElevatedButton(
+                                              onPressed: _isSubmitting
+                                                  ? null
+                                                  : _submitReview,
+                                              child: const Text('Kirim Ulasan'),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildActionSquareCard(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return DefaultCard(
+      backgroundColor: AppColors.pureWhite,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(
+              color: AppColors.softMint,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 24, color: AppColors.forestGreen),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: AppColors.forestGreen,
+            ),
+          ),
+        ],
       ),
     );
   }

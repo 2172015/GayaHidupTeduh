@@ -15,12 +15,12 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       fontFamily: AppTextTheme.fontFamily,
-      scaffoldBackgroundColor: AppColors.offWhite,
+      scaffoldBackgroundColor: AppColors.warmIvory,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.forestGreen,
         primary: AppColors.forestGreen,
         secondary: AppColors.sageGreen,
-        surface: AppColors.offWhite,
+        surface: AppColors.warmIvory,
         error: AppColors.errorRed,
       ),
       textTheme: AppTextTheme.lightTextTheme,

@@ -1,11 +1,16 @@
+/// Halaman pendaftaran akun baru aplikasi Gaya Hidup Teduh.
+library;
+
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/form_validator.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/common/teduh_loading_overlay.dart';
 import '../../widgets/common/teduh_logo.dart';
+import '../../widgets/common/teduh_scaffold.dart';
 import '../../widgets/inputs/password_strength_checklist.dart';
 import '../../widgets/inputs/teduh_phone_field.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
@@ -21,6 +26,9 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  static const int _maxNameLength = 30;
+  static const int _maxUsernameLength = 24;
+
   final _formKey = GlobalKey<FormState>();
   late final AuthService _authService;
 
@@ -74,6 +82,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final registeredUser = await _authService.register(draftUser);
     if (!mounted) return;
 
+    AppNavigator.setActiveUser(fullname: registeredUser.fullName);
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute<void>(
@@ -85,11 +94,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return TeduhLoadingOverlay(
       isLoading: _isLoading,
       message: 'Menyiapkan akunmu...',
-      child: Scaffold(
-        backgroundColor: AppColors.offWhite,
+      child: TeduhScaffold(
+        backgroundColor: AppColors.warmIvory,
+        useGradient: false,
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -107,13 +119,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                     Text(
                       'Buat Akun Baru',
-                      style: Theme.of(context).textTheme.headlineMedium,
+                      style: textTheme.headlineMedium,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 6),
                     Text(
                       'Mulai perjalanan tenangmu bersama Teduh',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppColors.mutedText,
+                      ),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),
@@ -125,6 +139,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: TeduhTextField(
                             controller: _firstNameController,
                             hintText: 'First Name',
+                            maxLength: _maxNameLength,
                             textCapitalization: TextCapitalization.words,
                             validator: (v) => FormValidator.validateName(
                               v,
@@ -137,6 +152,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           child: TeduhTextField(
                             controller: _lastNameController,
                             hintText: 'Last Name',
+                            maxLength: _maxNameLength,
                             textCapitalization: TextCapitalization.words,
                             validator: (v) => FormValidator.validateName(
                               v,
@@ -151,6 +167,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     TeduhTextField(
                       controller: _usernameController,
                       hintText: 'Username',
+                      maxLength: _maxUsernameLength,
                       validator: FormValidator.validateUsername,
                     ),
                     const SizedBox(height: 14),
@@ -197,24 +214,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       onPressed: _isLoading ? null : _submitRegister,
                       child: const Text('Daftar'),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
 
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(
-                          'Sudah punya akun? ',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
+                        Text('Sudah punya akun? ', style: textTheme.bodySmall),
                         GestureDetector(
                           onTap: () => Navigator.pop(context),
                           child: Text(
                             'Masuk di sini',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: AppColors.lightForestGreen,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.forestGreen,
+                              fontWeight: FontWeight.w700,
+                              decoration: TextDecoration.underline,
+                            ),
                           ),
                         ),
                       ],

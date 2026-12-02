@@ -1,8 +1,16 @@
+/// Halaman pengaturan notifikasi, privasi, dan bahasa aplikasi.
+library;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/app_settings.dart';
 import '../../services/profile_service.dart';
+import '../../widgets/cards/default_card.dart';
+import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/sections/default_hero_section.dart';
+import '../../widgets/sections/default_section.dart';
 
 class SettingsScreen extends StatefulWidget {
   final String userId;
@@ -19,13 +27,36 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static const double _collapseDistance = 120.0;
+
+  final ScrollController _scrollController = ScrollController();
   AppSettings _settings = const AppSettings();
+  double _scrollProgress = 0.0;
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _loadSettings();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final nextProgress = (_scrollController.offset / _collapseDistance).clamp(
+      0.0,
+      1.0,
+    );
+    if ((nextProgress - _scrollProgress).abs() > 0.01) {
+      setState(() => _scrollProgress = nextProgress);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadSettings() async {
@@ -47,232 +78,288 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: [0.0, 0.48, 1.0],
-            colors: [AppColors.offWhite, AppColors.offWhite, Color(0xFF9AB08A)],
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 24, 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        color: AppColors.forestGreen,
-                        size: 20,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    const Expanded(
-                      child: Text(
-                        'Pengaturan',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.forestGreen,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 28),
-                  ],
-                ),
-              ),
+    final textTheme = Theme.of(context).textTheme;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-              Expanded(
-                child: _isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.forestGreen,
-                        ),
-                      )
-                    : SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
-                        child: Column(
-                          children: [
-                            // Kartu 1: Notifikasi
-                            _buildSectionCard(
-                              title: 'Notifikasi',
-                              children: [
-                                _buildSwitchTile(
-                                  title: 'Notifikasi Chat Konselor',
-                                  subtitle: 'Terima pemberitahuan saat konselor membalas pesan di Mailbox',
-                                  value: _settings.chatNotificationsEnabled,
-                                  onChanged: (val) => _saveSettings(
-                                    _settings.copyWith(
-                                      chatNotificationsEnabled: val,
-                                    ),
-                                  ),
-                                ),
-                                Divider(
-                                  height: 16,
-                                  color: AppColors.forestGreen.withValues(
-                                    alpha: 0.14,
-                                  ),
-                                ),
-                                _buildSwitchTile(
-                                  title: 'Notifikasi Reminder Harian',
-                                  subtitle: 'Pengingat untuk mengisi Mood Tracker dan jadwal sesi konseling',
-                                  value: _settings.reminderNotificationsEnabled,
-                                  onChanged: (val) => _saveSettings(
-                                    _settings.copyWith(
-                                      reminderNotificationsEnabled: val,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Kartu 2: Email & Privasi
-                            _buildSectionCard(
-                              title: 'Email & Privasi',
-                              children: [
-                                _buildSwitchTile(
-                                  title: 'Email Update & Promo',
-                                  subtitle: 'Terima informasi fitur baru dan voucher promo melalui email',
-                                  value: _settings.promoEmailsEnabled,
-                                  onChanged: (val) => _saveSettings(
-                                    _settings.copyWith(promoEmailsEnabled: val),
-                                  ),
-                                ),
-                                Divider(
-                                  height: 16,
-                                  color: AppColors.forestGreen.withValues(
-                                    alpha: 0.14,
-                                  ),
-                                ),
-                                _buildSwitchTile(
-                                  title: 'Tampilkan Email ke Konselor',
-                                  subtitle: 'Izinkan konselor melihat alamat emailmu pada detail sesi',
-                                  value: _settings.showEmailToCounselor,
-                                  onChanged: (val) => _saveSettings(
-                                    _settings.copyWith(
-                                      showEmailToCounselor: val,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Kartu 3: Preferensi Aplikasi (Bahasa)
-                            _buildSectionCard(
-                              title: 'Preferensi Aplikasi',
-                              children: AppLanguage.values.map((lang) {
-                                final isSelected = _settings.language == lang;
-                                return InkWell(
-                                  onTap: () => _saveSettings(
-                                    _settings.copyWith(language: lang),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                lang.label,
-                                                style: const TextStyle(
-                                                  fontSize: 14.5,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Color(0xFF1E1E1E),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              Text(
-                                                lang.subtitle,
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                  color: Color(0xFF7A7E75),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        Icon(
-                                          isSelected
-                                              ? Icons
-                                                    .radio_button_checked_rounded
-                                              : Icons.radio_button_off_rounded,
-                                          color: isSelected
-                                              ? AppColors.forestGreen
-                                              : const Color(0xFFBDBDBD),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionCard({
-    required String title,
-    required List<Widget> children,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.offWhite,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppColors.forestGreen.withValues(alpha: 0.25),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return TeduhScaffold(
+      backgroundColor: AppColors.forestGreen,
+      useGradient: false,
+      safeAreaTop: false,
+      body: Column(
         children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppColors.forestGreen,
+          TeduhScrollHeader(
+            title: 'Pengaturan',
+            scrollProgress: _scrollProgress,
+            showBackButton: true,
+            initialBackgroundColor: AppColors.forestGreen,
+            scrolledBackgroundColor: AppColors.forestGreen,
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return CustomScrollView(
+                  controller: _scrollController,
+                  physics: const ClampingScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: ColoredBox(
+                        color: AppColors.forestGreen,
+                        child: TeduhScrollFadeSection(
+                          scrollProgress: _scrollProgress,
+                          child: DefaultHeroSection(
+                            backgroundColor: AppColors.forestGreen,
+                            title: 'Pengaturan',
+                            titleStyle: textTheme.displaySmall,
+                            subtitle: 'Kelola preferensi notifikasi, privasi akun, dan bahasa aplikasi',
+                          ),
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Container(
+                          width: double.infinity,
+                          color: AppColors.warmIvory,
+                          padding: EdgeInsets.only(
+                            top: 4,
+                            bottom: 28 + bottomInset,
+                          ),
+                          child: _isLoading
+                              ? const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 64),
+                                  child: Center(
+                                    child: CircularProgressIndicator(
+                                      color: AppColors.forestGreen,
+                                    ),
+                                  ),
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // Section 1: Notifikasi
+                                    DefaultSection(
+                                      title: 'Notifikasi',
+                                      titleStyle: textTheme.titleLarge,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        24,
+                                        20,
+                                        24,
+                                        20,
+                                      ),
+                                      headerSpacing: 14,
+                                      showBottomDivider: true,
+                                      child: DefaultCard(
+                                        backgroundColor: AppColors.pureWhite,
+                                        padding: const EdgeInsets.all(18),
+                                        child: Column(
+                                          children: [
+                                            _buildSwitchTile(
+                                              textTheme: textTheme,
+                                              title: 'Notifikasi Mail Konselor',
+                                              subtitle: 'Terima pemberitahuan saat konselor membalas pesan di Mail',
+                                              value: _settings
+                                                  .chatNotificationsEnabled,
+                                              onChanged: (val) => _saveSettings(
+                                                _settings.copyWith(
+                                                  chatNotificationsEnabled: val,
+                                                ),
+                                              ),
+                                            ),
+                                            Divider(
+                                              height: 18,
+                                              color: AppColors.forestGreen
+                                                  .withValues(alpha: 0.14),
+                                            ),
+                                            _buildSwitchTile(
+                                              textTheme: textTheme,
+                                              title:
+                                                  'Notifikasi Reminder Harian',
+                                              subtitle: 'Pengingat untuk mengisi Mood Tracker dan jadwal sesi konseling',
+                                              value: _settings
+                                                  .reminderNotificationsEnabled,
+                                              onChanged: (val) => _saveSettings(
+                                                _settings.copyWith(
+                                                  reminderNotificationsEnabled:
+                                                      val,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Section 2: Email & Privasi
+                                    DefaultSection(
+                                      title: 'Email & Privasi',
+                                      titleStyle: textTheme.titleLarge,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        24,
+                                        20,
+                                        24,
+                                        20,
+                                      ),
+                                      headerSpacing: 14,
+                                      showBottomDivider: true,
+                                      child: DefaultCard(
+                                        backgroundColor: AppColors.pureWhite,
+                                        padding: const EdgeInsets.all(18),
+                                        child: Column(
+                                          children: [
+                                            _buildSwitchTile(
+                                              textTheme: textTheme,
+                                              title: 'Email Update & Promo',
+                                              subtitle: 'Terima informasi fitur baru dan voucher promo melalui email',
+                                              value:
+                                                  _settings.promoEmailsEnabled,
+                                              onChanged: (val) => _saveSettings(
+                                                _settings.copyWith(
+                                                  promoEmailsEnabled: val,
+                                                ),
+                                              ),
+                                            ),
+                                            Divider(
+                                              height: 18,
+                                              color: AppColors.forestGreen
+                                                  .withValues(alpha: 0.14),
+                                            ),
+                                            _buildSwitchTile(
+                                              textTheme: textTheme,
+                                              title:
+                                                  'Tampilkan Email ke Konselor',
+                                              subtitle: 'Izinkan konselor melihat alamat emailmu pada detail sesi',
+                                              value: _settings
+                                                  .showEmailToCounselor,
+                                              onChanged: (val) => _saveSettings(
+                                                _settings.copyWith(
+                                                  showEmailToCounselor: val,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Section 3: Preferensi Aplikasi
+                                    DefaultSection(
+                                      title: 'Preferensi Aplikasi',
+                                      titleStyle: textTheme.titleLarge,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        24,
+                                        20,
+                                        24,
+                                        12,
+                                      ),
+                                      headerSpacing: 14,
+                                      child: DefaultCard(
+                                        backgroundColor: AppColors.pureWhite,
+                                        padding: const EdgeInsets.all(18),
+                                        child: Column(
+                                          children: AppLanguage.values.asMap().entries.map((
+                                            entry,
+                                          ) {
+                                            final isLast =
+                                                entry.key ==
+                                                AppLanguage.values.length - 1;
+                                            final lang = entry.value;
+                                            final isSelected =
+                                                _settings.language == lang;
+
+                                            return Column(
+                                              children: [
+                                                InkWell(
+                                                  onTap: () => _saveSettings(
+                                                    _settings.copyWith(
+                                                      language: lang,
+                                                    ),
+                                                  ),
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          vertical: 6,
+                                                        ),
+                                                    child: Row(
+                                                      children: [
+                                                        Expanded(
+                                                          child: Column(
+                                                            crossAxisAlignment:
+                                                                CrossAxisAlignment
+                                                                    .start,
+                                                            children: [
+                                                              Text(
+                                                                lang.label,
+                                                                style: textTheme
+                                                                    .bodyMedium
+                                                                    ?.copyWith(
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w600,
+                                                                    ),
+                                                              ),
+                                                              const SizedBox(
+                                                                height: 2,
+                                                              ),
+                                                              Text(
+                                                                lang.subtitle,
+                                                                style: textTheme
+                                                                    .labelSmall,
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        Icon(
+                                                          isSelected
+                                                              ? Icons
+                                                                    .radio_button_checked_rounded
+                                                              : Icons
+                                                                    .radio_button_off_rounded,
+                                                          color: isSelected
+                                                              ? AppColors
+                                                                    .forestGreen
+                                                              : const Color(
+                                                                  0xFFBDBDBD,
+                                                                ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (!isLast)
+                                                  Divider(
+                                                    height: 16,
+                                                    color: AppColors.forestGreen
+                                                        .withValues(
+                                                          alpha: 0.14,
+                                                        ),
+                                                  ),
+                                              ],
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
-          const SizedBox(height: 12),
-          ...children,
         ],
       ),
     );
   }
 
   Widget _buildSwitchTile({
+    required TextTheme textTheme,
     required String title,
     required String subtitle,
     required bool value,
@@ -286,20 +373,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 14.5,
+                style: textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF1E1E1E),
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  fontSize: 12,
-                  height: 1.35,
-                  color: Color(0xFF7A7E75),
-                ),
+                style: textTheme.labelSmall?.copyWith(height: 1.35),
               ),
             ],
           ),

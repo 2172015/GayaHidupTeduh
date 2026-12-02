@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/diary.dart';
 import '../../services/diary_service.dart';
+import '../../widgets/common/search_filter_bar.dart';
 import '../../widgets/common/teduh_scaffold.dart';
 import '../../widgets/common/teduh_scroll_header.dart';
 import 'diary_detail_screen.dart';
@@ -245,99 +246,21 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: TextField(
+                      child: SearchFilterBar(
                         controller: _searchController,
+                        query: _searchQuery,
+                        hintText: 'Cari arsip...',
+                        darkSurface: true,
                         onChanged: (value) =>
                             setState(() => _searchQuery = value),
-                        style: textTheme.bodyMedium,
-                        decoration: InputDecoration(
-                          hintText: 'Cari arsip...',
-                          hintStyle: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.mutedText,
-                          ),
-                          prefixIcon: const Icon(
-                            Icons.search_rounded,
-                            color: AppColors.forestGreen,
-                            size: 20,
-                          ),
-                          suffixIcon: _searchQuery.isNotEmpty
-                              ? IconButton(
-                                  tooltip: 'Hapus pencarian',
-                                  icon: const Icon(
-                                    Icons.close_rounded,
-                                    color: AppColors.mutedText,
-                                    size: 18,
-                                  ),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() => _searchQuery = '');
-                                  },
-                                )
-                              : null,
-                          filled: true,
-                          fillColor: AppColors.warmIvory,
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 11,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            borderSide: BorderSide.none,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            borderSide: const BorderSide(
-                              color: AppColors.sageGreen,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
+                        withFilterButton: availableMonths.isNotEmpty,
+                        isFilterActive: selectedMonthLabel != null,
+                        filterLabel: selectedMonthLabel ?? 'Bulan',
+                        filterIcon: Icons.calendar_month_outlined,
+                        onFilterPressed: () =>
+                            _openMonthFilterSheet(availableMonths),
                       ),
                     ),
-                    if (availableMonths.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: () => _openMonthFilterSheet(availableMonths),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: selectedMonthLabel != null
-                              ? AppColors.forestGreen
-                              : AppColors.pureWhite,
-                          backgroundColor: selectedMonthLabel != null
-                              ? AppColors.sageGreen
-                              : AppColors.pureWhite.withValues(alpha: 0.14),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 11,
-                          ),
-                          side: BorderSide(
-                            color: selectedMonthLabel != null
-                                ? AppColors.sageGreen
-                                : AppColors.pureWhite.withValues(alpha: 0.24),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                        ),
-                        icon: const Icon(
-                          Icons.calendar_month_outlined,
-                          size: 18,
-                        ),
-                        label: Text(
-                          selectedMonthLabel ?? 'Bulan',
-                          style: textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: selectedMonthLabel != null
-                                ? AppColors.forestGreen
-                                : AppColors.pureWhite,
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
