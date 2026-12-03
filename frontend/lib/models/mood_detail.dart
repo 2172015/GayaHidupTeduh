@@ -20,7 +20,7 @@ class MoodDetail {
   /// Snapshot metadata [MoodDimension] yang melekat pada check-in ini.
   final MoodDimension dimension;
 
-  /// Skor intensitas emosi pada rentang `1–10`.
+  /// Skor intensitas emosi pada rentang Likert `1–5`.
   final int score;
 
   const MoodDetail({
@@ -33,6 +33,9 @@ class MoodDetail {
 
   /// Skor keseimbangan efektif setelah memperhitungkan valensi positif/negatif.
   int get effectiveBalanceScore => dimension.effectiveBalanceScore(score);
+
+  /// Label Likert untuk skor yang tersimpan (contoh: `'Sangat Bahagia'`).
+  String get scoreLabel => dimension.labelForScore(score);
 
   /// Membuat salinan [MoodDetail] dengan skor atau dimensi yang diperbarui.
   MoodDetail copyWith({
@@ -66,7 +69,7 @@ class MoodDetail {
             isNegative: json['is_negative'] as bool? ?? false,
           );
 
-    final rawScore = json['score'] as int? ?? 5;
+    final rawScore = json['score'] as int? ?? 3;
     return MoodDetail(
       detailId: json['detail_id']?.toString() ?? '',
       moodId: json['mood_id']?.toString() ?? '',

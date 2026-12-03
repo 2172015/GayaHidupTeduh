@@ -1,5 +1,6 @@
 /// Halaman utama profil pengguna dengan hero section yang menyusut ke ukuran header,
-/// lengkungan sheet warm ivory di bawahnya, serta animasi fade-out avatar saat di-scroll.
+/// lengkungan sheet warm ivory yang bertahan di bawah header (curved-out),
+/// serta animasi fade-out avatar saat di-scroll.
 library;
 
 import 'package:flutter/material.dart';
@@ -23,7 +24,6 @@ import '../../widgets/navigation/bottom_navigation_bar.dart';
 import '../../widgets/sections/default_surface_sheet.dart';
 import 'about_teduh_screen.dart';
 import 'change_password_screen.dart';
-import 'change_username_screen.dart';
 import 'edit_profile_screen.dart';
 import 'settings_screen.dart';
 import 'voucher_list_screen.dart';
@@ -195,28 +195,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await _loadProfileData(showFullLoader: false);
   }
 
-  Future<void> _openChangeUsername() async {
-    if (_profile == null) return;
-    final updated = await Navigator.push<UserProfile>(
-      context,
-      MaterialPageRoute<UserProfile>(
-        builder: (_) => ChangeUsernameScreen(
-          profile: _profile!,
-          profileService: _profileService,
-        ),
-      ),
-    );
-    if (updated != null) {
-      await _loadProfileData(showFullLoader: false);
-    }
-  }
-
   Future<void> _confirmLogout() async {
     final confirmed = await TeduhConfirmDialog.show(
       context,
       title: 'Keluar dari Akun?',
       message: 'Kamu akan keluar dari sesi Gaya Hidup Teduh saat ini dan perlu masuk kembali.',
-      confirmLabel: 'Logout',
+      confirmLabel: 'Keluar',
       isDestructive: true,
     );
     if (confirmed && mounted) {
@@ -236,7 +220,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       double.infinity,
     );
 
-    // Hero menyusut hingga seukuran header lalu tertahan
     final currentHeroHeight = (maxHeroHeight - _scrollOffset).clamp(
       pinnedHeaderHeight,
       maxHeroHeight,
@@ -245,11 +228,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         (1.0 - ((currentHeroHeight - pinnedHeaderHeight) / collapseTravel))
             .clamp(0.0, 1.0);
 
-    // Posisi avatar sejajar dengan tepi atas sheet saat di-scroll
     final sheetTopInScroll = maxHeroHeight - _scrollOffset;
     final avatarTopInScroll = sheetTopInScroll - (_avatarSize / 2);
 
-    // Avatar memudar habis sebelum masuk ke area header
     final avatarFadeProgress = (_scrollOffset / (collapseTravel * 0.65)).clamp(
       0.0,
       1.0,
@@ -266,7 +247,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         statusBarBrightness: Brightness.dark,
       ),
       child: TeduhScaffold(
-        backgroundColor: AppColors.forestGreen,
+        backgroundColor: AppColors.warmIvory,
         useGradient: false,
         safeAreaTop: false,
         bottomNavigationBar: TeduhBottomNav(
@@ -288,335 +269,346 @@ class _ProfileScreenState extends State<ProfileScreen> {
               )
             : LayoutBuilder(
                 builder: (context, constraints) {
-                  return ScrollConfiguration(
-                    behavior: const _NoStretchScrollBehavior(),
-                    child: RefreshIndicator(
-                      color: AppColors.forestGreen,
-                      backgroundColor: AppColors.warmIvory,
-                      displacement: currentHeroHeight + 12,
-                      onRefresh: () => _loadProfileData(showFullLoader: false),
-                      child: Stack(
-                        children: [
-                          // 1. Konten Scrollable dengan Sheet Warm Ivory (sudut atas melengkung ke atas)
-                          CustomScrollView(
-                            controller: _scrollController,
-                            physics: const AlwaysScrollableScrollPhysics(
-                              parent: ClampingScrollPhysics(),
-                            ),
-                            slivers: [
-                              SliverToBoxAdapter(
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    minHeight: constraints.maxHeight,
-                                  ),
-                                  child: ColoredBox(
-                                    color: AppColors.forestGreen,
-                                    child: Padding(
-                                      padding: EdgeInsets.only(
-                                        top: maxHeroHeight,
+                  final availableViewportHeight =
+                      (constraints.maxHeight - pinnedHeaderHeight).clamp(
+                        0.0,
+                        double.infinity,
+                      );
+
+                  return ColoredBox(
+                    color: AppColors.warmIvory,
+                    child: Stack(
+                      children: [
+                        // 1. Hero/Header di Lapisan Belakang
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: currentHeroHeight + _sheetTopRadius,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.asset(
+                                'assets/images/background/tree_bg2.jpg',
+                                fit: BoxFit.cover,
+                                alignment: Alignment.center,
+                                errorBuilder: (_, _, _) => const ColoredBox(
+                                  color: AppColors.forestGreen,
+                                ),
+                              ),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: const [0.0, 0.55, 1.0],
+                                    colors: [
+                                      AppColors.forestGreen.withValues(
+                                        alpha: 0.72,
                                       ),
-                                      child: DefaultSurfaceSheet(
-                                        backgroundColor: AppColors.warmIvory,
-                                        topRadius: _sheetTopRadius,
-                                        padding: const EdgeInsets.only(
-                                          top: (_avatarSize / 2) + 12,
-                                          bottom: 32,
+                                      AppColors.forestGreen.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                      AppColors.forestGreen.withValues(
+                                        alpha: 0.35 + (0.45 * lockProgress),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (headerTitleOpacity > 0.02)
+                                Positioned(
+                                  top: topInset,
+                                  left: 24,
+                                  right: 24,
+                                  height: _headerBarHeight,
+                                  child: IgnorePointer(
+                                    ignoring: headerTitleOpacity < 0.2,
+                                    child: Opacity(
+                                      opacity: headerTitleOpacity,
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'Profil',
+                                          style: textTheme.titleLarge?.copyWith(
+                                            color: AppColors.pureWhite,
+                                          ),
                                         ),
-                                        includeBottomSafeArea: false,
-                                        showTopBorder: false,
-                                        showTopShadow: false,
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            ProfileHeaderCard(
-                                              profile: _profile!,
-                                              onEditPressed: _openEditProfile,
-                                            ),
-                                            WellnessJourneyCard(
-                                              streakDays: _streakDays,
-                                              diaryCount: _diaryCount,
-                                              checkInCount: _checkInCount,
-                                              completedSessionsCount:
-                                                  _completedSessionsCount,
-                                            ),
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    24,
-                                                    20,
-                                                    24,
-                                                    0,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+
+                        // 2. Curved Viewport untuk Sheet Warm Ivory
+                        Positioned(
+                          top: currentHeroHeight,
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: ClipRRect(
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(_sheetTopRadius),
+                            ),
+                            child: ScrollConfiguration(
+                              behavior: const _NoStretchScrollBehavior(),
+                              child: RefreshIndicator(
+                                color: AppColors.forestGreen,
+                                backgroundColor: AppColors.warmIvory,
+                                displacement: 18,
+                                onRefresh: () =>
+                                    _loadProfileData(showFullLoader: false),
+                                child: CustomScrollView(
+                                  controller: _scrollController,
+                                  physics: const ClampingScrollPhysics(),
+                                  slivers: [
+                                    SliverToBoxAdapter(
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          minHeight: availableViewportHeight,
+                                        ),
+                                        child: DefaultSurfaceSheet(
+                                          backgroundColor: AppColors.warmIvory,
+                                          topRadius: _sheetTopRadius,
+                                          padding: const EdgeInsets.only(
+                                            top: (_avatarSize / 2) + 12,
+                                            bottom: 24,
+                                          ),
+                                          includeBottomSafeArea: false,
+                                          showTopBorder: false,
+                                          showTopShadow: false,
+                                          child: SizedBox(
+                                            width: double.infinity,
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.center,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: ProfileHeaderCard(
+                                                    profile: _profile!,
+                                                    onEditPressed:
+                                                        _openEditProfile,
                                                   ),
-                                              child: DefaultCard(
-                                                backgroundColor:
-                                                    AppColors.pureWhite,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 18,
-                                                      vertical: 16,
-                                                    ),
-                                                onTap: _openVouchers,
-                                                child: CardTile(
-                                                  leading: Container(
-                                                    width: 48,
-                                                    height: 48,
-                                                    decoration: BoxDecoration(
-                                                      color: const Color(
-                                                        0xFFE9D8A6,
-                                                      ).withValues(alpha: 0.45),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            14,
+                                                ),
+                                                SizedBox(
+                                                  width: double.infinity,
+                                                  child: WellnessJourneyCard(
+                                                    streakDays: _streakDays,
+                                                    diaryCount: _diaryCount,
+                                                    checkInCount: _checkInCount,
+                                                    completedSessionsCount:
+                                                        _completedSessionsCount,
+                                                  ),
+                                                ),
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.fromLTRB(
+                                                        24,
+                                                        20,
+                                                        24,
+                                                        0,
+                                                      ),
+                                                  child: DefaultCard(
+                                                    backgroundColor:
+                                                        AppColors.pureWhite,
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 18,
+                                                          vertical: 16,
+                                                        ),
+                                                    onTap: _openVouchers,
+                                                    child: CardTile(
+                                                      leading: Container(
+                                                        width: 48,
+                                                        height: 48,
+                                                        decoration: BoxDecoration(
+                                                          color: AppColors.sand
+                                                              .withValues(
+                                                                alpha: 0.45,
+                                                              ),
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                14,
+                                                              ),
+                                                        ),
+                                                        child: const Icon(
+                                                          Icons
+                                                              .confirmation_number_rounded,
+                                                          color: Color(
+                                                            0xFF9C7A3C,
                                                           ),
-                                                    ),
-                                                    child: const Icon(
-                                                      Icons
-                                                          .confirmation_number_rounded,
-                                                      color: Color(0xFF9C7A3C),
-                                                      size: 26,
+                                                          size: 26,
+                                                        ),
+                                                      ),
+                                                      title: 'Voucher Saya',
+                                                      subtitle:
+                                                          '$_availableVoucherCount voucher tersedia',
+                                                      trailing: const Icon(
+                                                        Icons
+                                                            .chevron_right_rounded,
+                                                        size: 22,
+                                                        color: AppColors
+                                                            .forestGreen,
+                                                      ),
                                                     ),
                                                   ),
-                                                  title: 'Voucher Saya',
-                                                  subtitle:
-                                                      '$_availableVoucherCount voucher tersedia',
-                                                  trailing: const Icon(
-                                                    Icons.chevron_right_rounded,
-                                                    size: 22,
-                                                    color:
-                                                        AppColors.forestGreen,
+                                                ),
+                                                ProfileMenuCard(
+                                                  margin:
+                                                      const EdgeInsets.fromLTRB(
+                                                        24,
+                                                        16,
+                                                        24,
+                                                        0,
+                                                      ),
+                                                  items: [
+                                                    ProfileMenuItemData(
+                                                      title: 'Ubah Kata Sandi',
+                                                      icon: Icons
+                                                          .lock_outline_rounded,
+                                                      onTap: () {
+                                                        Navigator.push(
+                                                          context,
+                                                          MaterialPageRoute<
+                                                            void
+                                                          >(
+                                                            builder: (_) =>
+                                                                ChangePasswordScreen(
+                                                                  userId: widget
+                                                                      .userId,
+                                                                  profileService:
+                                                                      _profileService,
+                                                                ),
+                                                          ),
+                                                        );
+                                                      },
+                                                    ),
+                                                    ProfileMenuItemData(
+                                                      title: 'Pengaturan',
+                                                      icon: Icons
+                                                          .settings_outlined,
+                                                      onTap: () {
+                                                        Navigator.push(
+                                                          context,
+                                                          MaterialPageRoute<
+                                                            void
+                                                          >(
+                                                            builder: (_) =>
+                                                                SettingsScreen(
+                                                                  userId: widget
+                                                                      .userId,
+                                                                  profileService:
+                                                                      _profileService,
+                                                                ),
+                                                          ),
+                                                        );
+                                                      },
+                                                    ),
+                                                    ProfileMenuItemData(
+                                                      title: 'Tentang Gaya Hidup Teduh',
+                                                      icon: Icons
+                                                          .info_outline_rounded,
+                                                      onTap: () {
+                                                        Navigator.push(
+                                                          context,
+                                                          MaterialPageRoute<
+                                                            void
+                                                          >(
+                                                            builder: (_) =>
+                                                                const AboutTeduhScreen(),
+                                                          ),
+                                                        );
+                                                      },
+                                                    ),
+                                                  ],
+                                                ),
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.fromLTRB(
+                                                        24,
+                                                        22,
+                                                        24,
+                                                        0,
+                                                      ),
+                                                  child: SizedBox(
+                                                    width: double.infinity,
+                                                    height: 48,
+                                                    child: OutlinedButton.icon(
+                                                      onPressed: _confirmLogout,
+                                                      style: OutlinedButton.styleFrom(
+                                                        backgroundColor:
+                                                            AppColors.errorRed
+                                                                .withValues(
+                                                                  alpha: 0.10,
+                                                                ),
+                                                        foregroundColor:
+                                                            AppColors.errorRed,
+                                                        side: const BorderSide(
+                                                          color: AppColors
+                                                              .errorRed,
+                                                          width: 1.4,
+                                                        ),
+                                                        shape: RoundedRectangleBorder(
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                24,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                      icon: const Icon(
+                                                        Icons.logout_rounded,
+                                                        size: 19,
+                                                      ),
+                                                      label: const Text(
+                                                        'Keluar',
+                                                      ),
+                                                    ),
                                                   ),
-                                                ),
-                                              ),
-                                            ),
-                                            ProfileMenuCard(
-                                              margin: const EdgeInsets.fromLTRB(
-                                                24,
-                                                16,
-                                                24,
-                                                0,
-                                              ),
-                                              items: [
-                                                ProfileMenuItemData(
-                                                  title: 'Ubah Username',
-                                                  icon: Icons
-                                                      .alternate_email_rounded,
-                                                  onTap: _openChangeUsername,
-                                                ),
-                                                ProfileMenuItemData(
-                                                  title: 'Ubah Kata Sandi',
-                                                  icon: Icons
-                                                      .lock_outline_rounded,
-                                                  onTap: () {
-                                                    Navigator.push(
-                                                      context,
-                                                      MaterialPageRoute<void>(
-                                                        builder: (_) =>
-                                                            ChangePasswordScreen(
-                                                              userId:
-                                                                  widget.userId,
-                                                              profileService:
-                                                                  _profileService,
-                                                            ),
-                                                      ),
-                                                    );
-                                                  },
-                                                ),
-                                                ProfileMenuItemData(
-                                                  title: 'Pengaturan',
-                                                  icon: Icons.settings_outlined,
-                                                  onTap: () {
-                                                    Navigator.push(
-                                                      context,
-                                                      MaterialPageRoute<void>(
-                                                        builder: (_) =>
-                                                            SettingsScreen(
-                                                              userId:
-                                                                  widget.userId,
-                                                              profileService:
-                                                                  _profileService,
-                                                            ),
-                                                      ),
-                                                    );
-                                                  },
-                                                ),
-                                                ProfileMenuItemData(
-                                                  title: 'Tentang Gaya Hidup Teduh',
-                                                  icon: Icons
-                                                      .info_outline_rounded,
-                                                  onTap: () {
-                                                    Navigator.push(
-                                                      context,
-                                                      MaterialPageRoute<void>(
-                                                        builder: (_) =>
-                                                            const AboutTeduhScreen(),
-                                                      ),
-                                                    );
-                                                  },
                                                 ),
                                               ],
                                             ),
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    24,
-                                                    22,
-                                                    24,
-                                                    0,
-                                                  ),
-                                              child: SizedBox(
-                                                width: double.infinity,
-                                                height: 48,
-                                                child: OutlinedButton.icon(
-                                                  onPressed: _confirmLogout,
-                                                  style: OutlinedButton.styleFrom(
-                                                    backgroundColor: AppColors
-                                                        .errorRed
-                                                        .withValues(
-                                                          alpha: 0.10,
-                                                        ),
-                                                    foregroundColor:
-                                                        AppColors.errorRed,
-                                                    side: const BorderSide(
-                                                      color: AppColors.errorRed,
-                                                      width: 1.4,
-                                                    ),
-                                                    shape: RoundedRectangleBorder(
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            24,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  icon: const Icon(
-                                                    Icons.logout_rounded,
-                                                    size: 19,
-                                                  ),
-                                                  label: const Text('Logout'),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          // 2. Avatar Terpusat di Atas Sheet (Ikut Naik & Fade-Out Sebelum Header)
-                          if (avatarOpacity > 0.01)
-                            Positioned(
-                              top: avatarTopInScroll,
-                              left: 0,
-                              right: 0,
-                              child: Center(
-                                child: IgnorePointer(
-                                  ignoring: avatarOpacity < 0.2,
-                                  child: Opacity(
-                                    opacity: avatarOpacity,
-                                    child: Transform.scale(
-                                      scale: avatarScale,
-                                      child: ProfileAvatar(
-                                        avatarAsset: _profile!.avatarAsset,
-                                        size: _avatarSize,
-                                        borderColor: AppColors.warmIvory,
-                                        borderWidth: 4,
-                                        badge: const AvatarCameraBadge(
-                                          size: 32,
-                                        ),
-                                        onTap: _changeProfilePhoto,
-                                      ),
-                                    ),
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),
+                          ),
+                        ),
 
-                          // 3. Hero/Header yang Menyusut ke Ukuran Header Lalu Tertahan (Tepi Bawah Rata)
+                        // 3. Avatar Terpusat di Lapisan Atas
+                        if (avatarOpacity > 0.01)
                           Positioned(
-                            top: 0,
+                            top: avatarTopInScroll,
                             left: 0,
                             right: 0,
-                            height: currentHeroHeight,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                boxShadow: lockProgress > 0.05
-                                    ? [
-                                        BoxShadow(
-                                          color: AppColors.black.withValues(
-                                            alpha: 0.14 * lockProgress,
-                                          ),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                              clipBehavior: Clip.hardEdge,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Image.asset(
-                                    'assets/images/background/tree_bg2.jpg',
-                                    fit: BoxFit.cover,
-                                    alignment: Alignment.center,
-                                    errorBuilder: (_, _, _) => const ColoredBox(
-                                      color: AppColors.forestGreen,
+                            child: Center(
+                              child: IgnorePointer(
+                                ignoring: avatarOpacity < 0.2,
+                                child: Opacity(
+                                  opacity: avatarOpacity,
+                                  child: Transform.scale(
+                                    scale: avatarScale,
+                                    child: ProfileAvatar(
+                                      avatarAsset: _profile!.avatarAsset,
+                                      size: _avatarSize,
+                                      borderColor: AppColors.warmIvory,
+                                      borderWidth: 4,
+                                      badge: const AvatarCameraBadge(size: 32),
+                                      onTap: _changeProfilePhoto,
                                     ),
                                   ),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        stops: const [0.0, 0.55, 1.0],
-                                        colors: [
-                                          AppColors.forestGreen.withValues(
-                                            alpha: 0.72,
-                                          ),
-                                          AppColors.forestGreen.withValues(
-                                            alpha: 0.45,
-                                          ),
-                                          AppColors.forestGreen.withValues(
-                                            alpha: 0.35 + (0.45 * lockProgress),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  if (headerTitleOpacity > 0.02)
-                                    Positioned(
-                                      top: topInset,
-                                      left: 24,
-                                      right: 24,
-                                      height: _headerBarHeight,
-                                      child: IgnorePointer(
-                                        ignoring: headerTitleOpacity < 0.2,
-                                        child: Opacity(
-                                          opacity: headerTitleOpacity,
-                                          child: Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: Text(
-                                              'Profile',
-                                              style: textTheme.titleLarge
-                                                  ?.copyWith(
-                                                    color: AppColors.pureWhite,
-                                                  ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
                   );
                 },

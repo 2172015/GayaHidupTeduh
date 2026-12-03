@@ -5,10 +5,6 @@ import '../models/user_profile.dart';
 abstract class ProfileService {
   Future<UserProfile> getProfile(String userId);
   Future<UserProfile> updateProfile(UserProfile updated);
-  Future<UserProfile> updateUsername({
-    required String userId,
-    required String newUsername,
-  });
   Future<void> changePassword({
     required String userId,
     required String oldPassword,
@@ -26,8 +22,7 @@ class MockProfileService implements ProfileService {
     id: '278392',
     username: 'daveandrew',
     email: 'dave.andrew@teduh.id',
-    firstName: 'Dave',
-    lastName: 'Andrew',
+    fullName: 'Dave Andrew',
     phoneNumber: '+62 812-3456-7890',
     gender: UserGender.preferNotToSay,
     description: 'Merawat ketenangan satu hari pada satu waktu.',
@@ -47,20 +42,6 @@ class MockProfileService implements ProfileService {
   Future<UserProfile> updateProfile(UserProfile updated) async {
     await Future.delayed(const Duration(milliseconds: 350));
     _currentProfile = updated;
-    return _currentProfile;
-  }
-
-  @override
-  Future<UserProfile> updateUsername({
-    required String userId,
-    required String newUsername,
-  }) async {
-    await Future.delayed(const Duration(milliseconds: 350));
-    final clean = newUsername.trim().replaceFirst('@', '');
-    if (clean.toLowerCase() == 'admin' || clean.toLowerCase() == 'teduh') {
-      throw Exception('Username sudah digunakan oleh pengguna lain.');
-    }
-    _currentProfile = _currentProfile.copyWith(username: clean);
     return _currentProfile;
   }
 

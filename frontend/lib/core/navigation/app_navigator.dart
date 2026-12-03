@@ -15,6 +15,10 @@ import '../../screens/diary/diary_screen.dart';
 import '../../screens/home/home_screen.dart';
 import '../../screens/mood/mood_history_screen.dart';
 import '../../screens/mood/mood_tracker_screen.dart';
+import '../../screens/counselor/counselor_dashboard_screen.dart';
+import '../../screens/counselor/counselor_profile_screen.dart'
+    as counselor_portal;
+import '../../screens/counselor/counselor_sessions_screen.dart';
 
 class AppNavigator {
   AppNavigator._();
@@ -24,6 +28,9 @@ class AppNavigator {
 
   static String get currentUserId => _currentUserId;
   static String get currentFullname => _currentFullname;
+
+  static String _currentCounselorId = 'c2';
+  static String get currentCounselorId => _currentCounselorId;
 
   static void setActiveUser({
     required String fullname,
@@ -192,6 +199,66 @@ class AppNavigator {
       transitionsBuilder: (_, animation, _, child) {
         return FadeTransition(opacity: animation, child: child);
       },
+    );
+  }
+
+  static void setActiveCounselor({
+    required String counselorId,
+    required String fullname,
+  }) {
+    _currentCounselorId = counselorId;
+    if (fullname.trim().isNotEmpty) {
+      _currentFullname = fullname.trim();
+    }
+  }
+
+  // Tambahkan method berikut di dalam class AppNavigator:
+  static void onCounselorBottomNavTapped(
+    BuildContext context, {
+    required int currentIndex,
+    required int targetIndex,
+  }) {
+    if (currentIndex == targetIndex) return;
+    switch (targetIndex) {
+      case 0:
+        toCounselorDashboard(context);
+        break;
+      case 1:
+        toCounselorSessions(context);
+        break;
+      case 2:
+        toCounselorProfile(context);
+        break;
+    }
+  }
+
+  static void toCounselorDashboard(BuildContext context) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      _buildTabRoute(
+        CounselorDashboardScreen(counselorId: _currentCounselorId),
+      ),
+      (route) => false,
+    );
+  }
+
+  static void toCounselorSessions(BuildContext context) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      _buildTabRoute(CounselorSessionsScreen(counselorId: _currentCounselorId)),
+      (route) => false,
+    );
+  }
+
+  static void toCounselorProfile(BuildContext context) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      _buildTabRoute(
+        counselor_portal.CounselorProfileScreen(
+          counselorId: _currentCounselorId,
+        ),
+      ),
+      (route) => false,
     );
   }
 }

@@ -35,12 +35,15 @@ class MoodRecord {
     required this.updatedAt,
   });
 
-  /// Mengambil skor untuk [dimensionId] tertentu (default `5`).
+  /// Batas skor maksimal pada catatan ini (default `5`).
+  int get maxScore => details.isEmpty ? 5 : details.first.dimension.maxScore;
+
+  /// Mengambil skor untuk [dimensionId] tertentu (default `3`).
   int scoreFor(String dimensionId) {
     for (final detail in details) {
       if (detail.dimensionId == dimensionId) return detail.score;
     }
-    return 5;
+    return 3;
   }
 
   /// Daftar [details] yang diurutkan mengikuti [MoodDimension.historyOrderIds],
@@ -59,9 +62,9 @@ class MoodRecord {
     return sorted;
   }
 
-  /// Rata-rata keseimbangan seluruh dimensi pada skala `1.0–10.0`.
+  /// Rata-rata keseimbangan seluruh dimensi pada skala `1.0–5.0`.
   double get overallAverage {
-    if (details.isEmpty) return 5.5;
+    if (details.isEmpty) return 3.0;
     final dimensions = details.map((d) => d.dimension).toList();
     final scoreMap = {for (final d in details) d.dimensionId: d.score};
     return MoodDimension.calculateOverallAverage(
@@ -134,7 +137,10 @@ class MoodRecord {
       moodId: json['mood_id']?.toString() ?? '',
       userId: json['user_id']?.toString() ?? '',
       date: DateTime.parse(json['date'].toString()),
-      details: rawDetails.whereType <Map<String, dynamic>> ().map(MoodDetail.fromJson).toList(),
+      details: rawDetails
+          .whereType<Map<String, dynamic>>()
+          .map(MoodDetail.fromJson)
+          .toList(),
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'].toString())
           : DateTime.now(),

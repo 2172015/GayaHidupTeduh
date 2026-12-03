@@ -1,4 +1,5 @@
 import '../models/user_model.dart';
+import '../models/user_profile.dart';
 
 abstract class AuthService {
   Future<UserModel?> getCurrentUser();
@@ -19,24 +20,32 @@ class MockAuthService implements AuthService {
   @override
   Future<UserModel> register(UserModel user) async {
     await Future.delayed(const Duration(milliseconds: 600));
-    return user;
+    final defaultAvatar = UserProfile.defaultAvatarForGender(user.gender);
+    return user.copyWith(
+      id: user.id.isNotEmpty
+          ? user.id
+          : DateTime.now().millisecondsSinceEpoch.toString(),
+      profilePicture: (user.profilePicture ?? '').trim().isNotEmpty
+          ? user.profilePicture
+          : defaultAvatar,
+    );
   }
 
   @override
   Future<UserModel> login(String username, String password) async {
     await Future.delayed(const Duration(milliseconds: 600));
     if (username == _demoClientUsername && password == _demoClientPassword) {
-      return UserModel(
+      return const UserModel(
         id: '1',
-        username: username,
+        username: 'Client',
         email: 'user@teduh.id',
-        firstName: 'User',
-        lastName: 'Teduh',
+        fullName: 'User Teduh',
         phoneNumber: '+6281234567890',
+        profilePicture: 'assets/images/profilepicture/male_1.jpg',
       );
     }
     throw Exception(
-      'Username atau password salah. (Demo: $_demoClientUsername / $_demoClientPassword)',
+      'Nama pengguna atau kata sandi salah. (Demo: $_demoClientUsername / $_demoClientPassword)',
     );
   }
 }

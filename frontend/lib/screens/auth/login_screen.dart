@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:gaya_hidup_teduh/core/utils/form_validator.dart';
 
 import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
@@ -56,12 +57,34 @@ class _LoginScreenState extends State<LoginScreen> {
           builder: (context) => HomeScreen(fullname: username),
         ),
       );
+    } else if (username.toLowerCase() == 'counselor' && password == '123456') {
+      AppNavigator.setActiveCounselor(
+        counselorId: 'c2',
+        fullname: 'Clara Elson, Psikolog',
+      );
+      AppNavigator.toCounselorDashboard(context);
     } else {
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Username atau password salah. (Demo: User / 123456)';
+        _errorMessage = 'Username/Email atau kata sandi salah. (Demo: User / counselor | 123456)';
       });
     }
+  }
+
+  Widget _buildFieldLabel(TextTheme textTheme, String text) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 6),
+        child: Text(
+          text,
+          style: textTheme.bodySmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: AppColors.forestGreen,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -104,23 +127,23 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 24),
 
+                    _buildFieldLabel(textTheme, 'Username/Email'),
                     TeduhTextField(
                       controller: _usernameController,
-                      hintText: 'Username',
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Username wajib diisi.'
-                          : null,
+                      hintText: 'Masukkan Username atau Email',
+                      maxLength: FormValidator.maxEmailLength,
+                      validator: FormValidator.validateLoginIdentifier,
                     ),
                     const SizedBox(height: 14),
 
+                    _buildFieldLabel(textTheme, 'Kata Sandi'),
                     TeduhTextField(
                       controller: _passwordController,
-                      hintText: 'Password',
+                      hintText: 'Masukkan kata sandi',
+                      maxLength: FormValidator.maxPasswordLength,
                       isPassword: true,
                       onFieldSubmitted: (_) => _login(),
-                      validator: (v) => (v == null || v.isEmpty)
-                          ? 'Password wajib diisi.'
-                          : null,
+                      validator: FormValidator.validateLoginPassword,
                     ),
 
                     if (_errorMessage != null) ...[

@@ -74,7 +74,7 @@ class _MoodAnalysisCardState extends State<MoodAnalysisCard> {
             children: [
               Pill(
                 label:
-                    '${level.label} • ${analysis.averageScore.toStringAsFixed(1)}/10',
+                    '${level.label} • ${analysis.averageScore.toStringAsFixed(1)}/${widget.record.maxScore}',
                 backgroundColor: level.activeColor,
                 foregroundColor: levelTextColor,
                 fontWeight: FontWeight.w700,
@@ -164,7 +164,7 @@ class _MoodAnalysisCardState extends State<MoodAnalysisCard> {
                             const SizedBox(width: 8),
                             Pill(
                               label:
-                                  'Level ${activeDimensionAnalysis.scoreRangeLabel}',
+                                  '${activeDimensionAnalysis.dimension.labelForScore(activeDimensionAnalysis.score)} (${activeDimensionAnalysis.score}/${activeDimensionAnalysis.dimension.maxScore})',
                               backgroundColor: AppColors.sand.withValues(
                                 alpha: 0.7,
                               ),

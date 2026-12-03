@@ -25,10 +25,14 @@ class DiaryDetailScreen extends StatefulWidget {
   /// Layanan data diary untuk aksi pembaruan dan penghapusan.
   final DiaryService diaryService;
 
+  /// Jika `true` (misalnya dibuka dari POV Counselor), tombol edit & hapus disembunyikan.
+  final bool isReadOnly;
+
   const DiaryDetailScreen({
     super.key,
     required this.diary,
     required this.diaryService,
+    this.isReadOnly = false,
   });
 
   @override
@@ -71,6 +75,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   }
 
   Future<void> _goToEdit() async {
+    if (widget.isReadOnly) return;
+
     if (!_currentDiary.canEdit) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
@@ -104,6 +110,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   }
 
   Future<void> _confirmAndDelete() async {
+    if (widget.isReadOnly) return;
+
     final confirmed = await TeduhConfirmDialog.show(
       context,
       title: 'Hapus Cerita Ini?',
@@ -123,10 +131,9 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canEdit = _currentDiary.canEdit;
+    final canEdit = !widget.isReadOnly && _currentDiary.canEdit;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    // Pisahkan aspek yang sudah terisi (atas) dan yang belum ditulis (bawah)
     final indexedDetails = _currentDiary.details.asMap().entries.toList();
     final filledEntries = <MapEntry<int, DiaryDetail>>[];
     final emptyEntries = <MapEntry<int, DiaryDetail>>[];
@@ -160,7 +167,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
               : null,
           body: Column(
             children: [
-              // Header Forest Green
               TeduhScrollHeader(
                 title: _currentDiary.title,
                 scrollProgress: _scrollProgress,
@@ -169,25 +175,25 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                 initialBackgroundColor: AppColors.forestGreen,
                 scrolledBackgroundColor: AppColors.forestGreen,
                 fadeActionsWithScroll: true,
-                actions: [
-                  TeduhHeaderCircleButton(
-                    icon: Icons.delete_outline_rounded,
-                    iconColor: const Color(0xFFFFB4AB),
-                    backgroundColor: const Color(0xFFFFB4AB)
-                        .withValues(alpha: 0.20),
-                    tooltip: 'Hapus Diary',
-                    onPressed: _isDeleting ? null : _confirmAndDelete,
-                  ),
-                ],
+                actions: widget.isReadOnly
+                    ? const []
+                    : [
+                        TeduhHeaderCircleButton(
+                          icon: Icons.delete_outline_rounded,
+                          iconColor: const Color(0xFFFFB4AB),
+                          backgroundColor: const Color(0xFFFFB4AB)
+                              .withValues(alpha: 0.20),
+                          tooltip: 'Hapus Diary',
+                          onPressed: _isDeleting ? null : _confirmAndDelete,
+                        ),
+                      ],
               ),
-
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     return CustomScrollView(
                       controller: _scrollController,
                       slivers: [
-                        // Zona 1 (Forest Green): Hero Section dengan Judul Cerita, Metadata & Status
                         SliverToBoxAdapter(
                           child: ColoredBox(
                             color: AppColors.forestGreen,
@@ -221,41 +227,42 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                                         ? AppColors.bodyText
                                         : AppColors.pureWhite,
                                   ),
-                                  Pill(
-                                    icon: canEdit
-                                        ? Icons.edit_outlined
-                                        : Icons.lock_clock_outlined,
-                                    label: canEdit
-                                        ? 'Dapat Diedit s.d. 23:59'
-                                        : 'Terkunci',
-                                    backgroundColor: canEdit
-                                        ? AppColors.sageGreen
-                                        : AppColors.pureWhite.withValues(
-                                            alpha: 0.16,
-                                          ),
-                                    foregroundColor: canEdit
-                                        ? AppColors.forestGreen
-                                        : AppColors.offWhite,
-                                  ),
+                                  if (!widget.isReadOnly)
+                                    Pill(
+                                      icon: canEdit
+                                          ? Icons.edit_outlined
+                                          : Icons.lock_clock_outlined,
+                                      label: canEdit
+                                          ? 'Dapat Diedit s.d. 23:59'
+                                          : 'Terkunci',
+                                      backgroundColor: canEdit
+                                          ? AppColors.sageGreen
+                                          : AppColors.pureWhite.withValues(
+                                              alpha: 0.16,
+                                            ),
+                                      foregroundColor: canEdit
+                                          ? AppColors.forestGreen
+                                          : AppColors.offWhite,
+                                    ),
                                 ],
-                                trailingAction: TeduhHeaderCircleButton(
-                                  icon: Icons.delete_outline_rounded,
-                                  iconColor: const Color(0xFFFFB4AB),
-                                  backgroundColor: const Color(0xFFFFB4AB)
-                                      .withValues(alpha: 0.18),
-                                  tooltip: 'Hapus Diary',
-                                  size: 42,
-                                  iconSize: 21,
-                                  onPressed: _isDeleting
-                                      ? null
-                                      : _confirmAndDelete,
-                                ),
+                                trailingAction: widget.isReadOnly
+                                    ? null
+                                    : TeduhHeaderCircleButton(
+                                        icon: Icons.delete_outline_rounded,
+                                        iconColor: const Color(0xFFFFB4AB),
+                                        backgroundColor: const Color(0xFFFFB4AB)
+                                            .withValues(alpha: 0.18),
+                                        tooltip: 'Hapus Diary',
+                                        size: 42,
+                                        iconSize: 21,
+                                        onPressed: _isDeleting
+                                            ? null
+                                            : _confirmAndDelete,
+                                      ),
                               ),
                             ),
                           ),
                         ),
-
-                        // Zona 2 (Warm Ivory): Lembar Bacaan Penuh
                         SliverToBoxAdapter(
                           child: ConstrainedBox(
                             constraints: BoxConstraints(

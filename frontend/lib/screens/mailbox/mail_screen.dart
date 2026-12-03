@@ -32,6 +32,10 @@ class MailScreen extends StatefulWidget {
   /// Path avatar pengguna aktif.
   final String currentUserAvatarAsset;
 
+  final String? peerName;
+  final String? peerSubtitle;
+  final String? peerAvatarAsset;
+
   /// Layanan data Mail.
   final MailboxService? mailboxService;
 
@@ -41,6 +45,9 @@ class MailScreen extends StatefulWidget {
     this.currentUserId = '278392',
     this.currentUserName = 'Dave Andrew',
     this.currentUserAvatarAsset = 'assets/images/profilepicture/pp1.png',
+    this.peerName,
+    this.peerSubtitle,
+    this.peerAvatarAsset,
     this.mailboxService,
   });
 
@@ -192,6 +199,9 @@ class _MailScreenState extends State<MailScreen> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final counselor = widget.booking.primaryItem.counselor;
+    final headerName = widget.peerName ?? counselor.name;
+    final headerSubtitle = widget.peerSubtitle ?? counselor.role;
+    final headerAvatar = widget.peerAvatarAsset ?? counselor.avatarAsset;
 
     return TeduhScaffold(
       backgroundColor: AppColors.forestGreen,
@@ -199,9 +209,9 @@ class _MailScreenState extends State<MailScreen> {
       safeAreaTop: false,
       body: Column(
         children: [
-          // Header Ringkas: Foto Profil & Nama Konselor
+          // Header Ringkas: Foto Profil & Nama Lawan Bicara (Konselor / Klien)
           TeduhScrollHeader(
-            title: counselor.name,
+            title: headerName,
             scrollProgress: 1.0,
             showBackButton: true,
             initialBackgroundColor: AppColors.forestGreen,
@@ -209,7 +219,7 @@ class _MailScreenState extends State<MailScreen> {
             titleWidget: Row(
               children: [
                 ProfileAvatar(
-                  avatarAsset: counselor.avatarAsset,
+                  avatarAsset: headerAvatar,
                   size: 38,
                   borderColor: AppColors.sageGreen,
                   borderWidth: 1.5,
@@ -221,7 +231,7 @@ class _MailScreenState extends State<MailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        counselor.name,
+                        headerName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: textTheme.titleMedium?.copyWith(
@@ -229,7 +239,7 @@ class _MailScreenState extends State<MailScreen> {
                         ),
                       ),
                       Text(
-                        counselor.role,
+                        headerSubtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: textTheme.labelSmall?.copyWith(

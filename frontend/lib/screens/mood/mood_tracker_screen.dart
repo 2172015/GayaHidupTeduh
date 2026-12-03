@@ -1,4 +1,4 @@
-/// Halaman pengisian check-in suasana hati harian (skala 1–10).
+/// Halaman pengisian check-in suasana hati harian (skala Likert 1–5).
 library;
 
 import 'package:flutter/material.dart';
@@ -18,7 +18,7 @@ import 'widgets/mood_level_indicator.dart';
 import 'widgets/mood_score_slider.dart';
 
 /// Layar interaktif langkah demi langkah untuk mengisi skor tiap dimensi
-/// suasana hati pada skala `1–10` (maksimal 1 kali per hari hingga pukul 23:59).
+/// suasana hati pada skala Likert `1–5` (maksimal 1 kali per hari hingga pukul 23:59).
 class MoodTrackerScreen extends StatefulWidget {
   /// ID pengguna aktif.
   final String userId;
@@ -78,7 +78,7 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
     setState(() {
       _dimensions = activeDimensions;
       for (final dim in activeDimensions) {
-        _scores[dim.dimensionId] = 5;
+        _scores[dim.dimensionId] = 3;
       }
       _isLoading = false;
     });
@@ -118,8 +118,6 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
     return PopScope(
       canPop: _currentStep == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -143,7 +141,6 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
               : null,
           body: Column(
             children: [
-              // Header Forest Green Konsisten dengan Layar Lain
               TeduhScrollHeader(
                 title: 'Mood Tracker',
                 scrollProgress: 1.0,
@@ -168,8 +165,6 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                     ),
                 ],
               ),
-
-              // Konten Utama: MoodHeroSection (Pohon Emosi) + DefaultSurfaceSheet (Warm Ivory)
               Expanded(
                 child: _isLoading
                     ? const ColoredBox(
@@ -188,6 +183,9 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                           color: AppColors.forestGreen,
                           child: LayoutBuilder(
                             builder: (context, constraints) {
+                              final currentScore =
+                                  _scores[_currentDimension.dimensionId] ?? 3;
+
                               return SingleChildScrollView(
                                 physics: const ClampingScrollPhysics(),
                                 child: ConstrainedBox(
@@ -197,14 +195,14 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                   child: IntrinsicHeight(
                                     child: Column(
                                       children: [
-                                        // Zona 1: MoodHeroSection (tree_bg2.jpg + Pohon Emosi)
+                                        // Zona 1: Hero Section (Nama Emosi, Pertanyaan & Pohon Ringkas)
                                         MoodHeroSection(
                                           dimension: _currentDimension,
                                           currentStep: _currentStep + 1,
                                           totalSteps: _dimensions.length,
                                         ),
 
-                                        // Zona 2: Lembar Warm Ivory untuk Pertanyaan, Slider & Mood Level
+                                        // Zona 2: Lembar Warm Ivory (Fokus Slider & Indikator Keseimbangan)
                                         Expanded(
                                           child: DefaultSurfaceSheet(
                                             backgroundColor:
@@ -212,9 +210,9 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                             topRadius: _sheetTopRadius,
                                             padding: const EdgeInsets.fromLTRB(
                                               24,
-                                              26,
+                                              28,
                                               24,
-                                              22,
+                                              24,
                                             ),
                                             includeBottomSafeArea: false,
                                             showTopBorder: false,
@@ -223,21 +221,21 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                               mainAxisAlignment:
                                                   MainAxisAlignment.spaceEvenly,
                                               children: [
-                                                Text(
-                                                  _currentDimension.question,
-                                                  textAlign: TextAlign.center,
-                                                  style: textTheme.titleMedium
-                                                      ?.copyWith(height: 1.45),
-                                                ),
-                                                const SizedBox(height: 18),
-
                                                 MoodScoreSlider(
-                                                  value:
-                                                      _scores[_currentDimension
-                                                          .dimensionId] ??
-                                                      5,
-                                                  emotionLabel:
-                                                      _currentDimension.label,
+                                                  value: currentScore,
+                                                  maxScore: _currentDimension
+                                                      .maxScore,
+                                                  scaleLabel: _currentDimension
+                                                      .labelForScore(
+                                                        currentScore,
+                                                      ),
+                                                  minLabel: _currentDimension
+                                                      .labelForScore(1),
+                                                  maxLabel: _currentDimension
+                                                      .labelForScore(
+                                                        _currentDimension
+                                                            .maxScore,
+                                                      ),
                                                   onChanged: (newScore) {
                                                     setState(() {
                                                       _scores[_currentDimension
@@ -246,8 +244,7 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                                     });
                                                   },
                                                 ),
-                                                const SizedBox(height: 20),
-
+                                                const SizedBox(height: 28),
                                                 MoodLevelIndicator(
                                                   averageScore:
                                                       MoodDimension.calculateOverallAverage(
@@ -255,6 +252,8 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                                         scoresByDimensionId:
                                                             _scores,
                                                       ),
+                                                  maxScore: _currentDimension
+                                                      .maxScore,
                                                 ),
                                               ],
                                             ),

@@ -37,6 +37,22 @@ abstract class CounselingService {
     required int rating,
     required String reviewText,
   });
+
+  // Kontrak method POV Counselor
+  Future<List<CounselingBooking>> getCounselorBookings(String counselorId);
+  Future<CounselingBooking> completeSession(String sessionId);
+  Future<CounselingBooking> addCounselorNote({
+    required String sessionId,
+    required String content,
+  });
+  Future<CounselingBooking> updateMeetLink({
+    required String sessionId,
+    required String meetLink,
+  });
+  Future<Counselor> updateCounselorSchedule({
+    required String counselorId,
+    required Map<String, List<String>> scheduleByDate,
+  });
 }
 
 class MockCounselingService implements CounselingService {
@@ -145,6 +161,7 @@ class MockCounselingService implements CounselingService {
         ),
       ],
       status: CounselingSessionStatus.scheduled,
+      meetLink: '',
       notes: [
         CounselorNote(
           id: 'n1',
@@ -185,6 +202,7 @@ class MockCounselingService implements CounselingService {
         ),
       ],
       status: CounselingSessionStatus.completed,
+      meetLink: 'https://meet.google.com/teduh-cs-2089',
       notes: [
         CounselorNote(
           id: 'n1',
@@ -225,7 +243,6 @@ class MockCounselingService implements CounselingService {
     if (counselor.isSlotBooked(timeSlot)) return;
     if (!counselor.isSlotWithinLeadTime(date, timeSlot)) return;
 
-    // Guard: 1 konselor per 1 kali checkout (boleh memilih lebih dari 1 slot dari konselor yang sama)
     if (_cart.isNotEmpty && _cart.first.counselor.id != counselor.id) {
       return;
     }
@@ -336,6 +353,7 @@ class MockCounselingService implements CounselingService {
           counselorMessages: pendingOrder.counselorMessages,
           paymentMethod: pendingOrder.paymentMethod,
           status: CounselingSessionStatus.scheduled,
+          meetLink: '',
           createdAt: DateTime.now(),
         ),
       );
@@ -366,6 +384,74 @@ class MockCounselingService implements CounselingService {
       status: CounselingSessionStatus.cancelled,
     );
     _bookings[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<List<CounselingBooking>> getCounselorBookings(
+    String counselorId,
+  ) async {
+    await Future.delayed(const Duration(milliseconds: 250));
+    return _bookings
+        .where((b) => b.items.any((item) => item.counselor.id == counselorId))
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
+  Future<CounselingBooking> completeSession(String sessionId) async {
+    await Future.delayed(const Duration(milliseconds: 350));
+    final idx = _bookings.indexWhere((b) => b.sessionId == sessionId);
+    final updated = _bookings[idx].copyWith(
+      status: CounselingSessionStatus.completed,
+    );
+    _bookings[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<CounselingBooking> addCounselorNote({
+    required String sessionId,
+    required String content,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    final idx = _bookings.indexWhere((b) => b.sessionId == sessionId);
+    final newNote = CounselorNote(
+      id: 'n-${DateTime.now().millisecondsSinceEpoch}',
+      date: DateTime.now(),
+      content: content.trim(),
+    );
+    final updatedNotes = [..._bookings[idx].notes, newNote];
+    final updated = _bookings[idx].copyWith(notes: updatedNotes);
+    _bookings[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<CounselingBooking> updateMeetLink({
+    required String sessionId,
+    required String meetLink,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 250));
+    final idx = _bookings.indexWhere((b) => b.sessionId == sessionId);
+    final updated = _bookings[idx].copyWith(meetLink: meetLink.trim());
+    _bookings[idx] = updated;
+    return updated;
+  }
+
+  @override
+  Future<Counselor> updateCounselorSchedule({
+    required String counselorId,
+    required Map<String, List<String>> scheduleByDate,
+  }) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    final idx = _counselors.indexWhere((c) => c.id == counselorId);
+    final cloned = {
+      for (final entry in scheduleByDate.entries)
+        entry.key: List<String>.from(entry.value),
+    };
+    final updated = _counselors[idx].copyWith(scheduleByDate: cloned);
+    _counselors[idx] = updated;
     return updated;
   }
 }

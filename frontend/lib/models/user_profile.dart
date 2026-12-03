@@ -4,8 +4,7 @@ class UserProfile {
   final String id;
   final String username;
   final String email;
-  final String firstName;
-  final String lastName;
+  final String fullName;
   final String phoneNumber;
   final UserGender gender;
   final String description;
@@ -15,22 +14,27 @@ class UserProfile {
     required this.id,
     required this.username,
     required this.email,
-    required this.firstName,
-    required this.lastName,
+    required this.fullName,
     required this.phoneNumber,
     this.gender = UserGender.preferNotToSay,
     this.description = '',
     this.avatarAsset = 'assets/images/profilepicture/male_1.jpg',
   });
 
-  String get fullName => '$firstName $lastName'.trim();
+  /// Mengembalikan aset foto profil default berdasarkan [gender].
+  static String defaultAvatarForGender(UserGender gender) {
+    return switch (gender) {
+      UserGender.female => 'assets/images/profilepicture/female_1.jpg',
+      UserGender.male => 'assets/images/profilepicture/male_1.jpg',
+      UserGender.preferNotToSay => 'assets/images/profilepicture/male_1.jpg',
+    };
+  }
 
   UserProfile copyWith({
     String? id,
     String? username,
     String? email,
-    String? firstName,
-    String? lastName,
+    String? fullName,
     String? phoneNumber,
     UserGender? gender,
     String? description,
@@ -40,8 +44,7 @@ class UserProfile {
       id: id ?? this.id,
       username: username ?? this.username,
       email: email ?? this.email,
-      firstName: firstName ?? this.firstName,
-      lastName: lastName ?? this.lastName,
+      fullName: fullName ?? this.fullName,
       phoneNumber: phoneNumber ?? this.phoneNumber,
       gender: gender ?? this.gender,
       description: description ?? this.description,

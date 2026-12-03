@@ -21,6 +21,11 @@ class Counselor {
   final int reviewCount;
   final int feePerSession;
   final List<String> dailyTimeSlots;
+
+  /// Jadwal kustom per tanggal dengan kunci `'yyyy-MM-dd'`.
+  /// Jika tanggal tertentu tidak ada di map ini, fallback ke [dailyTimeSlots].
+  final Map<String, List<String>> scheduleByDate;
+
   final List<String> bookedSlots;
   final List<CounselorReview> reviews;
 
@@ -35,9 +40,28 @@ class Counselor {
     required this.reviewCount,
     required this.feePerSession,
     this.dailyTimeSlots = masterTimeSlots,
+    this.scheduleByDate = const {},
     this.bookedSlots = const [],
     this.reviews = const [],
   });
+
+  /// Mengubah [DateTime] menjadi kunci string `'yyyy-MM-dd'`.
+  static String dateKey(DateTime date) {
+    final local = date.toLocal();
+    final y = local.year.toString();
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  /// Mengambil daftar slot yang dibuka konselor pada tanggal tertentu.
+  List<String> slotsForDate(DateTime date) {
+    final key = dateKey(date);
+    if (scheduleByDate.containsKey(key)) {
+      return scheduleByDate[key]!;
+    }
+    return dailyTimeSlots;
+  }
 
   bool isSlotBooked(String timeSlot) => bookedSlots.contains(timeSlot);
 
@@ -85,17 +109,49 @@ class Counselor {
     return !slotDateTime.isBefore(cutoff);
   }
 
-  /// Mengembalikan daftar [dailyTimeSlots] pada [date] yang memenuhi syarat minimal +24 jam.
+  /// Mengembalikan daftar slot yang dibuka konselor pada [date] dan memenuhi syarat minimal +24 jam.
   List<String> availableTimeSlotsForDate(
     DateTime date, {
     DateTime? referenceNow,
   }) {
-    return dailyTimeSlots
+    return slotsForDate(date)
         .where(
           (slot) =>
               isSlotWithinLeadTime(date, slot, referenceNow: referenceNow),
         )
         .toList();
+  }
+
+  Counselor copyWith({
+    String? id,
+    String? name,
+    String? role,
+    String? specialty,
+    String? bio,
+    String? avatarAsset,
+    double? rating,
+    int? reviewCount,
+    int? feePerSession,
+    List<String>? dailyTimeSlots,
+    Map<String, List<String>>? scheduleByDate,
+    List<String>? bookedSlots,
+    List<CounselorReview>? reviews,
+  }) {
+    return Counselor(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      role: role ?? this.role,
+      specialty: specialty ?? this.specialty,
+      bio: bio ?? this.bio,
+      avatarAsset: avatarAsset ?? this.avatarAsset,
+      rating: rating ?? this.rating,
+      reviewCount: reviewCount ?? this.reviewCount,
+      feePerSession: feePerSession ?? this.feePerSession,
+      dailyTimeSlots: dailyTimeSlots ?? this.dailyTimeSlots,
+      scheduleByDate: scheduleByDate ?? this.scheduleByDate,
+      bookedSlots: bookedSlots ?? this.bookedSlots,
+      reviews: reviews ?? this.reviews,
+    );
   }
 
   String get formattedFeePerSession =>

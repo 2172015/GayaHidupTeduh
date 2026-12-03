@@ -1,4 +1,4 @@
-/// Komponen pemicu bubble notifikasi di pojok kiri atas dan panel dropdown overlay.
+/// Komponen pemicu bubble notifikasi di pojok kanan atas dan panel dropdown overlay.
 library;
 
 import 'package:flutter/material.dart';
@@ -8,8 +8,9 @@ import '../../../core/theme/teduh_theme_extension.dart';
 import '../../../models/app_notification.dart';
 import '../../../widgets/cards/default_card.dart';
 
-/// Tombol notifikasi di pojok kiri atas yang tampil sebagai ikon lonceng bulat saat kosong,
-/// dan beranimasi memanjang dari tombol lonceng menjadi *bubble pill* saat ada notifikasi.
+/// Tombol notifikasi di sebelah kiri foto profil yang tampil sebagai ikon lonceng bulat
+/// saat kosong, dan beranimasi memanjang ke kiri menjadi *bubble pill* dengan indikator
+/// angka (maksimal `99+`) di pojok kanan atas lonceng saat ada notifikasi.
 class HomeNotificationTrigger extends StatelessWidget {
   /// Jumlah notifikasi belum dibaca.
   final int unreadCount;
@@ -31,89 +32,110 @@ class HomeNotificationTrigger extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final hasUnread = unreadCount > 0;
+    final badgeLabel = unreadCount > 99 ? '99+' : '$unreadCount';
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.centerLeft,
-      child: Material(
-        color: hasUnread
-            ? AppColors.sageGreen
-            : AppColors.pureWhite.withValues(alpha: 0.14),
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        elevation: hasUnread ? 2 : 0,
-        shadowColor: AppColors.black.withValues(alpha: 0.18),
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const StadiumBorder(),
-          child: hasUnread
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: AppColors.forestGreen.withValues(alpha: 0.14),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.notifications_active_rounded,
-                          color: AppColors.forestGreen,
-                          size: 19,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Notifikasi',
-                              style: textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.forestGreen,
-                                height: 1.2,
-                              ),
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        AnimatedSize(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.centerRight,
+          child: Material(
+            color: hasUnread
+                ? AppColors.sageGreen
+                : AppColors.pureWhite.withValues(alpha: 0.14),
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            elevation: hasUnread ? 2 : 0,
+            shadowColor: AppColors.black.withValues(alpha: 0.18),
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const StadiumBorder(),
+              child: hasUnread
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedRotation(
+                            turns: isExpanded ? 0.5 : 0.0,
+                            duration: const Duration(milliseconds: 220),
+                            child: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: AppColors.forestGreen,
+                              size: 20,
                             ),
-                            Text(
-                              'Ada $unreadCount baru',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: AppColors.bodyText,
-                                height: 1.2,
-                              ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Notifikasi',
+                            style: textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.forestGreen,
+                              height: 1.2,
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: AppColors.forestGreen.withValues(
+                                alpha: 0.14,
+                              ),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.notifications_active_rounded,
+                              color: AppColors.forestGreen,
+                              size: 19,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 6),
-                      AnimatedRotation(
-                        turns: isExpanded ? 0.5 : 0.0,
-                        duration: const Duration(milliseconds: 220),
-                        child: const Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          color: AppColors.forestGreen,
-                          size: 20,
-                        ),
+                    )
+                  : const SizedBox(
+                      width: 46,
+                      height: 46,
+                      child: Icon(
+                        Icons.notifications_none_rounded,
+                        color: AppColors.pureWhite,
+                        size: 23,
                       ),
-                    ],
-                  ),
-                )
-              : const SizedBox(
-                  width: 46,
-                  height: 46,
-                  child: Icon(
-                    Icons.notifications_none_rounded,
+                    ),
+            ),
+          ),
+        ),
+
+        // Indikator angka di pojok kanan atas lonceng (maks 99+)
+        if (hasUnread)
+          Positioned(
+            top: -4,
+            right: -4,
+            child: IgnorePointer(
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.errorRed,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.forestGreen, width: 1.8),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  badgeLabel,
+                  style: textTheme.labelSmall?.copyWith(
                     color: AppColors.pureWhite,
-                    size: 23,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    height: 1.0,
                   ),
                 ),
-        ),
-      ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -7,7 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../models/mood_record.dart';
 import '../../../widgets/sections/default_section.dart';
 
-/// Menampilkan rincian nilai `1–10` per dimensi emosi menggunakan [DefaultSection].
+/// Menampilkan rincian nilai skala Likert `1–5` per dimensi emosi menggunakan [DefaultSection].
 class MoodEmotionBreakdownCard extends StatelessWidget {
   /// Catatan check-in harian yang ditampilkan rinciannya.
   final MoodRecord record;
@@ -35,39 +35,38 @@ class MoodEmotionBreakdownCard extends StatelessWidget {
 
           return Padding(
             padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 74,
-                  child: Text(
-                    dimension.label,
-                    style: textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: LinearProgressIndicator(
-                      value: score / dimension.maxScore,
-                      minHeight: 11,
-                      backgroundColor: AppColors.lightGray.withValues(
-                        alpha: 0.45,
-                      ),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        dimension.barColorForScore(score),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      dimension.label,
+                      style: textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
+                    Text(
+                      '${detail.scoreLabel} ($score/${dimension.maxScore})',
+                      style: textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.forestGreen,
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(
-                  width: 48,
-                  child: Text(
-                    '$score/${dimension.maxScore}',
-                    textAlign: TextAlign.right,
-                    style: textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LinearProgressIndicator(
+                    value: score / dimension.maxScore,
+                    minHeight: 10,
+                    backgroundColor: AppColors.lightGray.withValues(
+                      alpha: 0.45,
+                    ),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      dimension.barColorForScore(score),
                     ),
                   ),
                 ),

@@ -1,16 +1,16 @@
-/// Klasifikasi 5 tingkat keseimbangan suasana hati pada skala 1–10.
+/// Klasifikasi 5 tingkat keseimbangan suasana hati pada skala Likert 1–5.
 library;
 
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
 
-/// Merepresentasikan 5 kategori tingkat keseimbangan emosi pada rentang skor 1–10:
-/// - `1–2`: [MoodLevel.veryLow]
-/// - `3–4`: [MoodLevel.low]
-/// - `5–6`: [MoodLevel.balance]
-/// - `7–8`: [MoodLevel.high]
-/// - `9–10`: [MoodLevel.veryHigh]
+/// Merepresentasikan 5 kategori tingkat keseimbangan emosi pada rentang skor 1–5:
+/// - `1`: [MoodLevel.veryLow]
+/// - `2`: [MoodLevel.low]
+/// - `3`: [MoodLevel.balance]
+/// - `4`: [MoodLevel.high]
+/// - `5`: [MoodLevel.veryHigh]
 enum MoodLevel {
   veryLow(
     label: 'Very Low',
@@ -49,13 +49,15 @@ enum MoodLevel {
     required this.useLightForeground,
   });
 
-  /// Memetakan nilai skor bulat pada skala `1–10` menjadi [MoodLevel].
+  /// Memetakan nilai skor bulat pada skala `1–5` menjadi [MoodLevel].
   static MoodLevel fromScore(int score) {
-    final clamped = score.clamp(1, 10);
-    if (clamped <= 2) return MoodLevel.veryLow;
-    if (clamped <= 4) return MoodLevel.low;
-    if (clamped <= 6) return MoodLevel.balance;
-    if (clamped <= 8) return MoodLevel.high;
-    return MoodLevel.veryHigh;
+    final clamped = score.clamp(1, 5);
+    return switch (clamped) {
+      1 => MoodLevel.veryLow,
+      2 => MoodLevel.low,
+      3 => MoodLevel.balance,
+      4 => MoodLevel.high,
+      _ => MoodLevel.veryHigh,
+    };
   }
 }

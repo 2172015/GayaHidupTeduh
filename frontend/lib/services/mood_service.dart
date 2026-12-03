@@ -58,7 +58,7 @@ class MockMoodService implements MoodService {
           moodId: moodId,
           dimensionId: dim.dimensionId,
           dimension: dim,
-          score: (scoreMap[dim.dimensionId] ?? 5).clamp(1, dim.maxScore),
+          score: (scoreMap[dim.dimensionId] ?? 3).clamp(1, dim.maxScore),
         );
       }).toList();
     }
@@ -72,13 +72,13 @@ class MockMoodService implements MoodService {
         userId: '278392',
         date: yesterday,
         details: buildDetails(yesterdayMoodId, const {
-          'bahagia': 7,
-          'tenang': 8,
-          'puas': 7,
-          'energi': 6,
-          'cemas': 3,
-          'marah': 2,
-          'sedih': 2,
+          'bahagia': 4,
+          'tenang': 4,
+          'puas': 4,
+          'energi': 3,
+          'cemas': 2,
+          'marah': 1,
+          'sedih': 1,
         }),
         createdAt: yesterday.add(const Duration(hours: 20)),
         updatedAt: yesterday.add(const Duration(hours: 20)),
@@ -88,13 +88,13 @@ class MockMoodService implements MoodService {
         userId: '278392',
         date: twoDaysAgo,
         details: buildDetails(twoDaysAgoMoodId, const {
-          'bahagia': 5,
-          'tenang': 6,
-          'puas': 5,
-          'energi': 4,
-          'cemas': 6,
-          'marah': 4,
-          'sedih': 5,
+          'bahagia': 3,
+          'tenang': 3,
+          'puas': 3,
+          'energi': 2,
+          'cemas': 3,
+          'marah': 2,
+          'sedih': 3,
         }),
         createdAt: twoDaysAgo.add(const Duration(hours: 19)),
         updatedAt: twoDaysAgo.add(const Duration(hours: 19)),
@@ -171,7 +171,7 @@ class MockMoodService implements MoodService {
 
     final newMoodId = 'MOOD-$userId-${today.millisecondsSinceEpoch}';
     final details = dimensions.map((dim) {
-      final rawScore = scoresByDimensionId[dim.dimensionId] ?? 5;
+      final rawScore = scoresByDimensionId[dim.dimensionId] ?? 3;
       return MoodDetail(
         detailId: '${newMoodId}_${dim.dimensionId}',
         moodId: newMoodId,
@@ -207,7 +207,6 @@ class MockMoodService implements MoodService {
     final today = _normalizeDate(DateTime.now());
     final yesterday = today.subtract(const Duration(days: 1));
 
-    // Jika hari ini belum check-in dan kemarin juga terlewat (lewat 00:00), reset ke 0
     DateTime cursor;
     if (userDates.contains(today)) {
       cursor = today;

@@ -94,6 +94,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   }
 
   void _copyMeetLink() {
+    if (!_booking.hasMeetLink) return;
     Clipboard.setData(ClipboardData(text: _booking.meetLink));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -104,6 +105,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   }
 
   void _showOnlineMeetPopup() {
+    if (!_booking.hasMeetLink) return;
     final textTheme = Theme.of(context).textTheme;
 
     showDialog<void>(
@@ -289,6 +291,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     final isPending = status == CounselingSessionStatus.pendingPayment;
     final isScheduled = status == CounselingSessionStatus.scheduled;
     final isCompleted = status == CounselingSessionStatus.completed;
+    final hasMeetLink = _booking.hasMeetLink;
 
     return TeduhLoadingOverlay(
       isLoading: _isSubmitting,
@@ -324,7 +327,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
               scrolledBackgroundColor: AppColors.forestGreen,
               fadeActionsWithScroll: true,
               actions: [
-                if (isScheduled)
+                if (isScheduled && hasMeetLink)
                   TeduhHeaderCircleButton(
                     icon: Icons.videocam_rounded,
                     iconColor: AppColors.forestGreen,
@@ -381,55 +384,110 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
                                 ),
                               ],
                               extraContent: isScheduled
-                                  ? Row(
-                                      children: [
-                                        Expanded(
-                                          child: SizedBox(
+                                  ? (hasMeetLink
+                                        ? Row(
+                                            children: [
+                                              Expanded(
+                                                child: SizedBox(
+                                                  height: 46,
+                                                  child: ElevatedButton.icon(
+                                                    onPressed:
+                                                        _showOnlineMeetPopup,
+                                                    icon: const Icon(
+                                                      Icons.videocam_rounded,
+                                                      size: 22,
+                                                    ),
+                                                    label: const Text(
+                                                      'Join Online Meet',
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              SizedBox(
+                                                width: 46,
+                                                height: 46,
+                                                child: OutlinedButton(
+                                                  onPressed: _copyMeetLink,
+                                                  style: OutlinedButton.styleFrom(
+                                                    padding: EdgeInsets.zero,
+                                                    backgroundColor: AppColors
+                                                        .pureWhite
+                                                        .withValues(
+                                                          alpha: 0.14,
+                                                        ),
+                                                    foregroundColor:
+                                                        AppColors.pureWhite,
+                                                    minimumSize: const Size(
+                                                      46,
+                                                      46,
+                                                    ),
+                                                    side: BorderSide(
+                                                      color: AppColors.pureWhite
+                                                          .withValues(
+                                                            alpha: 0.35,
+                                                          ),
+                                                      width: 1.4,
+                                                    ),
+                                                    shape: RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            23,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  child: const Icon(
+                                                    Icons.copy_rounded,
+                                                    size: 20,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          )
+                                        : Container(
+                                            width: double.infinity,
                                             height: 46,
-                                            child: ElevatedButton.icon(
-                                              onPressed: _showOnlineMeetPopup,
-                                              icon: const Icon(
-                                                Icons.videocam_rounded,
-                                                size: 22,
-                                              ),
-                                              label: const Text(
-                                                'Join Online Meet',
-                                              ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
                                             ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        SizedBox(
-                                          width: 46,
-                                          height: 46,
-                                          child: OutlinedButton(
-                                            onPressed: _copyMeetLink,
-                                            style: OutlinedButton.styleFrom(
-                                              padding: EdgeInsets.zero,
-                                              backgroundColor: AppColors
-                                                  .pureWhite
-                                                  .withValues(alpha: 0.14),
-                                              foregroundColor:
-                                                  AppColors.pureWhite,
-                                              minimumSize: const Size(46, 46),
-                                              side: BorderSide(
+                                            decoration: BoxDecoration(
+                                              color: AppColors.pureWhite
+                                                  .withValues(alpha: 0.12),
+                                              borderRadius:
+                                                  BorderRadius.circular(23),
+                                              border: Border.all(
                                                 color: AppColors.pureWhite
-                                                    .withValues(alpha: 0.35),
-                                                width: 1.4,
-                                              ),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(23),
+                                                    .withValues(alpha: 0.28),
+                                                width: 1.2,
                                               ),
                                             ),
-                                            child: const Icon(
-                                              Icons.copy_rounded,
-                                              size: 20,
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  Icons.videocam_off_outlined,
+                                                  size: 20,
+                                                  color: AppColors.pureWhite
+                                                      .withValues(alpha: 0.85),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  'Link belum ada',
+                                                  style: textTheme.bodyMedium
+                                                      ?.copyWith(
+                                                        color: AppColors
+                                                            .pureWhite
+                                                            .withValues(
+                                                              alpha: 0.9,
+                                                            ),
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                ),
+                                              ],
                                             ),
-                                          ),
-                                        ),
-                                      ],
-                                    )
+                                          ))
                                   : null,
                             ),
                           ),

@@ -23,7 +23,7 @@ class CounselingBooking {
     this.counselorMessages = const {},
     this.paymentMethod = PaymentMethodType.bcaVirtualAccount,
     this.status = CounselingSessionStatus.pendingPayment,
-    this.meetLink = 'https://meet.google.com/teduh-cs-2089',
+    this.meetLink = '',
     this.notes = const [],
     this.userRating,
     this.userReview,
@@ -31,6 +31,7 @@ class CounselingBooking {
   });
 
   bool get isMultiSession => items.length > 1;
+  bool get hasMeetLink => meetLink.trim().isNotEmpty;
   bool get hasSubmittedReview =>
       userRating != null && userReview != null && userReview!.trim().isNotEmpty;
 

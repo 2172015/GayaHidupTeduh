@@ -292,12 +292,12 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Column(
               children: [
-                // 1. Pinned Top Header menggunakan TeduhPageHeader standar
+                // 1. Pinned Top Header: Lonceng Notifikasi di kiri Foto Profil (pojok kanan atas)
                 TeduhPageHeader(
                   backgroundColor: AppColors.forestGreen,
                   padding: EdgeInsets.fromLTRB(24, topInset + 8, 24, 10),
                   leading: Align(
-                    alignment: Alignment.centerLeft,
+                    alignment: Alignment.centerRight,
                     child: HomeNotificationTrigger(
                       unreadCount: _unreadNotifications.length,
                       isExpanded: _isNotificationOverlayOpen,
@@ -446,7 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         begin: 0.94,
                         end: 1.0,
                       ).animate(animation),
-                      alignment: Alignment.topLeft,
+                      alignment: Alignment.topRight,
                       child: child,
                     ),
                   );

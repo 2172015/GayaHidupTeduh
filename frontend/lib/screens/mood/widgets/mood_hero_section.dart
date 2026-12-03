@@ -10,8 +10,8 @@ import '../../../widgets/sections/default_hero_section.dart';
 
 /// Bagian atas layar [MoodTrackerScreen] yang mewarisi [DefaultHeroSection]
 /// dengan latar `assets/images/background/tree_bg2.jpg`, nama dimensi emosi aktif,
-/// kapsul progres langkah ([Pill]), serta ilustrasi pohon emosi yang bagian bawah
-/// tanahnya tertanam di balik lembar [AppColors.warmIvory].
+/// teks pertanyaan reflektif, kapsul progres langkah ([Pill]), serta ilustrasi
+/// pohon emosi berukuran ringkas.
 class MoodHeroSection extends DefaultHeroSection {
   static const String _backgroundAsset =
       'assets/images/background/tree_bg2.jpg';
@@ -32,10 +32,11 @@ class MoodHeroSection extends DefaultHeroSection {
     required this.totalSteps,
   }) : super(
          title: dimension.label,
+         subtitle: dimension.question,
          crossAxisAlignment: CrossAxisAlignment.center,
          backgroundColor: Colors.transparent,
          padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
-         extraContentSpacing: 8,
+         extraContentSpacing: 10,
          statusPills: [
            Pill(
              icon: Icons.spa_outlined,
@@ -70,8 +71,8 @@ class MoodHeroSection extends DefaultHeroSection {
                     stops: const [0.0, 0.45, 1.0],
                     colors: [
                       AppColors.forestGreen,
-                      AppColors.forestGreen.withValues(alpha: 0.55),
-                      AppColors.forestGreen.withValues(alpha: 0.88),
+                      AppColors.forestGreen.withValues(alpha: 0.58),
+                      AppColors.forestGreen.withValues(alpha: 0.90),
                     ],
                   ),
                 ),
@@ -88,10 +89,10 @@ class MoodHeroSection extends DefaultHeroSection {
 
   @override
   Widget buildExtraContent(BuildContext context) {
-    // Parameter ukuran & posisi pohon emosi (selaras dengan HomeHeroSection)
-    const double stageBoxHeight = 300;
-    const double treeImageHeight = 330;
-    const double soilOverlapOffset = -35;
+    // Ukuran ilustrasi pohon diperkecil agar memberi ruang lega pada lembar bawah
+    const double stageBoxHeight = 195;
+    const double treeImageHeight = 215;
+    const double soilOverlapOffset = -22;
 
     return SizedBox(
       width: double.infinity,
@@ -102,10 +103,10 @@ class MoodHeroSection extends DefaultHeroSection {
         children: [
           // Pendar Cahaya Atmosfer di Belakang Tajuk Pohon Emosi
           Positioned(
-            bottom: 32,
+            bottom: 20,
             child: Container(
-              width: 250,
-              height: 175,
+              width: 185,
+              height: 130,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(

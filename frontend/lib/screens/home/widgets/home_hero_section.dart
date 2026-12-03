@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:gaya_hidup_teduh/screens/home/widgets/animated_life_tree.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../widgets/common/pill.dart';
@@ -20,7 +21,7 @@ class HomeHeroSection extends DefaultHeroSection {
   /// Menandakan apakah pengguna sudah mengisi check-in mood hari ini.
   final bool hasCheckedInToday;
 
-  HomeHeroSection({
+  const HomeHeroSection({
     super.key,
     required this.streakDays,
     this.hasCheckedInToday = false,
@@ -29,17 +30,8 @@ class HomeHeroSection extends DefaultHeroSection {
          title: 'Pohon Kehidupan',
          crossAxisAlignment: CrossAxisAlignment.center,
          backgroundColor: Colors.transparent,
-         padding: const EdgeInsets.only(top: 6),
-         extraContentSpacing: 5,
-         statusPills: [
-           Pill(
-             icon: Icons.water_drop_rounded,
-             label: '$streakDays Hari Streak',
-             backgroundColor: AppColors.softMint,
-             foregroundColor: AppColors.forestGreen,
-             fontWeight: FontWeight.w700,
-           ),
-         ],
+         padding: const EdgeInsets.only(top: 16),
+         extraContentSpacing: 16,
        );
 
   int get _stage {
@@ -107,33 +99,63 @@ class HomeHeroSection extends DefaultHeroSection {
     final isSprout = _stage == 1;
     final isFinalStage = _stage == 4;
 
-    final double stageBoxHeight = isSprout ? 100 : 280;
+    final double stageBoxHeight = isSprout ? 130 : 290;
     final double treeImageHeight = 400;
-    final double soilOverlapOffset = -75;
+    final double soilOverlapOffset = -80;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Tautan Teks Aksi Ringan
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              hasCheckedInToday
-                  ? 'Lihat riwayat mood'
-                  : 'Ketuk untuk check-in mood',
-              style: textTheme.labelMedium?.copyWith(
-                color: AppColors.offWhite.withValues(alpha: 0.90),
-                fontWeight: FontWeight.w500,
+        Material(
+          color: hasCheckedInToday
+              ? AppColors.softMint.withValues(alpha: 0.18)
+              : AppColors.sageGreen,
+          shape: const StadiumBorder(),
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const StadiumBorder(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.water_drop_rounded,
+                    size: 16,
+                    color: hasCheckedInToday
+                        ? const Color(0xFF90D5FF)
+                        : AppColors.forestGreen,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$streakDays Hari Streak',
+                    style: textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: hasCheckedInToday
+                          ? AppColors.offWhite
+                          : AppColors.forestGreen,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    hasCheckedInToday ? 'Lihat riwayat' : 'Check-in',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: hasCheckedInToday
+                          ? AppColors.offWhite.withValues(alpha: 0.8)
+                          : AppColors.forestGreen.withValues(alpha: 0.8),
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: hasCheckedInToday
+                        ? AppColors.offWhite
+                        : AppColors.forestGreen,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 2),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 16,
-              color: AppColors.offWhite.withValues(alpha: 0.90),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 6),
 
@@ -171,13 +193,12 @@ class HomeHeroSection extends DefaultHeroSection {
               // Gambar Pohon
               Positioned(
                 bottom: soilOverlapOffset,
-                child: Image.asset(
-                  _treeAssetPath,
+                child: AnimatedLifeTree(
+                  assetPath: _treeAssetPath,
                   height: treeImageHeight,
-                  alignment: Alignment.bottomCenter,
-                  fit: BoxFit.contain,
+                  pulse: !hasCheckedInToday,
                   color: isFinalStage ? AppColors.forestGreen : null,
-                  colorBlendMode: isFinalStage ? BlendMode.lighten : null,
+                  blendMode: isFinalStage ? BlendMode.lighten : null,
                 ),
               ),
             ],

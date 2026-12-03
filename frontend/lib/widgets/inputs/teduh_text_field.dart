@@ -6,6 +6,7 @@ import '../../core/theme/app_colors.dart';
 class TeduhTextField extends StatefulWidget {
   final TextEditingController controller;
   final String hintText;
+  final String? helperText;
   final bool isPassword;
   final TextInputType keyboardType;
   final TextCapitalization textCapitalization;
@@ -19,7 +20,7 @@ class TeduhTextField extends StatefulWidget {
   final Widget? suffixIcon;
   final int maxLines;
   final int? maxLength;
-  final int? errorMaxLines;
+  final int errorMaxLines;
   final Color? fillColor;
   final double? borderRadius;
 
@@ -27,6 +28,7 @@ class TeduhTextField extends StatefulWidget {
     super.key,
     required this.controller,
     required this.hintText,
+    this.helperText,
     this.isPassword = false,
     this.keyboardType = TextInputType.text,
     this.textCapitalization = TextCapitalization.none,
@@ -40,7 +42,7 @@ class TeduhTextField extends StatefulWidget {
     this.suffixIcon,
     this.maxLines = 1,
     this.maxLength,
-    this.errorMaxLines,
+    this.errorMaxLines = 3,
     this.fillColor,
     this.borderRadius,
   });
@@ -68,6 +70,7 @@ class _TeduhTextFieldState extends State<TeduhTextField> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final effectiveFormatters = <TextInputFormatter>[
       ...?widget.inputFormatters,
       if (widget.maxLength != null)
@@ -90,9 +93,14 @@ class _TeduhTextFieldState extends State<TeduhTextField> {
                 const SizedBox.shrink()
           : null,
       autovalidateMode: AutovalidateMode.onUserInteraction,
-      style: Theme.of(context).textTheme.bodyMedium,
+      style: textTheme.bodyMedium,
       decoration: InputDecoration(
         hintText: widget.hintText,
+        helperText: widget.helperText,
+        helperStyle: textTheme.labelSmall?.copyWith(
+          color: AppColors.mutedText,
+          fontSize: 11.5,
+        ),
         errorMaxLines: widget.errorMaxLines,
         filled: widget.fillColor != null ? true : null,
         fillColor: widget.fillColor,

@@ -7,17 +7,24 @@ import '../../../core/theme/app_colors.dart';
 import '../../../models/mood_level.dart';
 import '../../../widgets/common/pill.dart';
 
-/// Menampilkan 5 [Pill] ekspresi ([MoodLevel]) dan skor rata-rata keseimbangan `1–10`.
+/// Menampilkan 5 [Pill] ekspresi ([MoodLevel]) dan skor rata-rata keseimbangan `1–5`.
 class MoodLevelIndicator extends StatelessWidget {
-  /// Skor rata-rata keseimbangan seluruh dimensi (`1.0–10.0`).
+  /// Skor rata-rata keseimbangan seluruh dimensi (`1.0–5.0`).
   final double averageScore;
 
-  const MoodLevelIndicator({super.key, required this.averageScore});
+  /// Batas maksimal skala (default `5`).
+  final int maxScore;
+
+  const MoodLevelIndicator({
+    super.key,
+    required this.averageScore,
+    this.maxScore = 5,
+  });
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final clampedAvg = averageScore.clamp(1.0, 10.0);
+    final clampedAvg = averageScore.clamp(1.0, maxScore.toDouble());
     final activeLevel = MoodLevel.fromScore(clampedAvg.round());
 
     return Column(
@@ -37,8 +44,8 @@ class MoodLevelIndicator extends StatelessWidget {
                 child: Column(
                   children: [
                     Pill(
-                      height: 38,
-                      borderRadius: 19,
+                      height: 36,
+                      borderRadius: 18,
                       padding: EdgeInsets.zero,
                       centerContent: true,
                       animate: true,
@@ -78,14 +85,12 @@ class MoodLevelIndicator extends StatelessWidget {
             );
           }).toList(),
         ),
-        const SizedBox(height: 12),
-        Text('Mood Level', style: textTheme.titleMedium),
-        const SizedBox(height: 2),
+        const SizedBox(height: 14),
         Text(
-          'Rata-rata Keseimbangan: ${clampedAvg.toStringAsFixed(1)} / 10',
+          'Keseimbangan Hari Ini: ${clampedAvg.toStringAsFixed(1)} / $maxScore',
           style: textTheme.bodySmall?.copyWith(
-            fontWeight: FontWeight.w500,
-            color: AppColors.forestGreen.withValues(alpha: 0.82),
+            fontWeight: FontWeight.w600,
+            color: AppColors.forestGreen.withValues(alpha: 0.85),
           ),
         ),
       ],

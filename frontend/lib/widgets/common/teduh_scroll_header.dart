@@ -221,6 +221,7 @@ class TeduhScrollHeader extends StatelessWidget {
                   opacity: actionOpacity,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
+                    spacing: 10,
                     children: actions!,
                   ),
                 ),
