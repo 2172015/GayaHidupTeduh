@@ -4,9 +4,9 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../models/diary.dart';
-import '../../../models/diary_detail.dart';
-import '../../../widgets/common/pill.dart';
+import '../../../models/diary/diary.dart';
+import '../../../models/diary/diary_detail.dart';
+import '../../../widgets/display/pill.dart';
 import '../../../widgets/sections/default_section.dart';
 
 /// Bagian item halaman cerita selebar layar pada [DiaryScreen] dan [DiaryArchiveScreen].

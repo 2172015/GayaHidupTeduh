@@ -6,11 +6,11 @@ import 'package:gaya_hidup_teduh/core/utils/form_validator.dart';
 
 import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
-import '../../widgets/common/teduh_loading_overlay.dart';
-import '../../widgets/common/teduh_logo.dart';
-import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/dialogs/teduh_loading_overlay.dart';
+import '../../widgets/display/teduh_logo.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
-import '../home/home_screen.dart';
+import '../home/client/home_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {

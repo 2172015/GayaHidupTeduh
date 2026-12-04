@@ -19,6 +19,7 @@ class TeduhTextField extends StatefulWidget {
   final TextStyle? prefixStyle;
   final Widget? suffixIcon;
   final int maxLines;
+  final int? minLines;
   final int? maxLength;
   final int errorMaxLines;
   final Color? fillColor;
@@ -41,6 +42,7 @@ class TeduhTextField extends StatefulWidget {
     this.prefixStyle,
     this.suffixIcon,
     this.maxLines = 1,
+    this.minLines,
     this.maxLength,
     this.errorMaxLines = 3,
     this.fillColor,
@@ -87,6 +89,7 @@ class _TeduhTextFieldState extends State<TeduhTextField> {
       onChanged: widget.onChanged,
       onFieldSubmitted: widget.onFieldSubmitted,
       maxLines: widget.isPassword ? 1 : widget.maxLines,
+      minLines: widget.isPassword ? null : widget.minLines,
       maxLength: widget.maxLength,
       buildCounter: widget.maxLength != null
           ? (_, {required currentLength, required isFocused, maxLength}) =>

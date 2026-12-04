@@ -6,10 +6,10 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/form_validator.dart';
 import '../../services/profile_service.dart';
-import '../../widgets/common/teduh_bottom_action_bar.dart';
-import '../../widgets/common/teduh_loading_overlay.dart';
-import '../../widgets/common/teduh_scaffold.dart';
-import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/layout/teduh_bottom_action_bar.dart';
+import '../../widgets/dialogs/teduh_loading_overlay.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/layout/teduh_scroll_header.dart';
 import '../../widgets/inputs/password_strength_checklist.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
 import '../../widgets/sections/default_hero_section.dart';
@@ -94,7 +94,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         body: Column(
           children: [
             const TeduhScrollHeader(
-              title: 'Ubah Kata Sandi',
+              title: null,
               scrollProgress: 1.0,
               showBackButton: true,
               initialBackgroundColor: AppColors.forestGreen,

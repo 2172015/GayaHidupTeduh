@@ -1,24 +1,24 @@
 import 'package:flutter/material.dart';
-// Ganti import book_session_date_screen.dart dengan:
 import 'package:gaya_hidup_teduh/screens/booking/counselor_list_screen.dart';
 import 'package:gaya_hidup_teduh/screens/booking/counselor_profile_screen.dart';
-import 'package:gaya_hidup_teduh/screens/counseling/counseling_screen.dart';
-import 'package:gaya_hidup_teduh/screens/profile/profile_screen.dart';
+import 'package:gaya_hidup_teduh/screens/counseling/client/counseling_screen.dart';
+import 'package:gaya_hidup_teduh/screens/profile/client/profile_screen.dart';
 import 'package:gaya_hidup_teduh/services/counseling_service.dart';
 import 'package:gaya_hidup_teduh/services/mood_service.dart';
 
-import '../../models/counselor.dart';
-import '../../models/mood_record.dart';
+import '../../models/counseling/counselor_detail.dart';
+import '../../models/mood/mood_record.dart';
+import '../../models/user/user_profile.dart';
 import '../../screens/auth/login_screen.dart';
 import '../../screens/auth/register_screen.dart';
-import '../../screens/diary/diary_screen.dart';
-import '../../screens/home/home_screen.dart';
-import '../../screens/mood/mood_history_screen.dart';
-import '../../screens/mood/mood_tracker_screen.dart';
-import '../../screens/counselor/counselor_dashboard_screen.dart';
-import '../../screens/counselor/counselor_profile_screen.dart'
-    as counselor_portal;
-import '../../screens/counselor/counselor_sessions_screen.dart';
+import '../../screens/profile/counselor/counselor_account_screen.dart';
+import '../../screens/home/counselor/counselor_dashboard_screen.dart';
+import '../../screens/schedule/counselor/counselor_schedule_screen.dart';
+import '../../screens/counseling/counselor/counselor_sessions_screen.dart';
+import '../../screens/diary/client/diary_screen.dart';
+import '../../screens/home/client/home_screen.dart';
+import '../../screens/mood/client/mood_history_screen.dart';
+import '../../screens/mood/client/mood_tracker_screen.dart';
 
 class AppNavigator {
   AppNavigator._();
@@ -151,11 +151,11 @@ class AppNavigator {
   /// dengan tombol kembali mengarah ke [CounselorListScreen].
   static Future<void> toCounselorProfileFromHome(
     BuildContext context, {
-    required Counselor counselor,
+    required UserProfile counselor,
     CounselingService? counselingService,
   }) {
     final service = (counselingService ?? MockCounselingService())..clearCart();
-    final earliestDate = Counselor.earliestBookableDate();
+    final earliestDate = CounselorDetail.earliestBookableDate();
 
     Navigator.push<void>(
       context,
@@ -212,7 +212,6 @@ class AppNavigator {
     }
   }
 
-  // Tambahkan method berikut di dalam class AppNavigator:
   static void onCounselorBottomNavTapped(
     BuildContext context, {
     required int currentIndex,
@@ -224,9 +223,12 @@ class AppNavigator {
         toCounselorDashboard(context);
         break;
       case 1:
-        toCounselorSessions(context);
+        toCounselorSchedule(context);
         break;
       case 2:
+        toCounselorSessions(context);
+        break;
+      case 3:
         toCounselorProfile(context);
         break;
     }
@@ -250,14 +252,18 @@ class AppNavigator {
     );
   }
 
+  static void toCounselorSchedule(BuildContext context) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      _buildTabRoute(CounselorScheduleScreen(counselorId: _currentCounselorId)),
+      (route) => false,
+    );
+  }
+
   static void toCounselorProfile(BuildContext context) {
     Navigator.pushAndRemoveUntil(
       context,
-      _buildTabRoute(
-        counselor_portal.CounselorProfileScreen(
-          counselorId: _currentCounselorId,
-        ),
-      ),
+      _buildTabRoute(CounselorAccountScreen(counselorId: _currentCounselorId)),
       (route) => false,
     );
   }

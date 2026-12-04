@@ -4,8 +4,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../models/user_gender.dart';
-import '../../../widgets/common/profile_avatar.dart';
+import '../../../models/user/user_gender.dart';
+import '../../../widgets/display/profile_avatar.dart';
 
 /// Lencana ikon kamera melingkar sebagai penanda bahwa foto profil dapat diketuk.
 class AvatarCameraBadge extends StatelessWidget {

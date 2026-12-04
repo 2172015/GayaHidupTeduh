@@ -4,15 +4,12 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../models/diary_aspect.dart';
+import '../../../models/diary/diary_aspect.dart';
 import '../../../widgets/sections/default_section.dart';
 
 /// Bagian pertanyaan satu [DiaryAspect] beserta area refleksinya pada
 /// [DiaryFormScreen] (`isReadOnly: false`) maupun [DiaryDetailScreen] (`isReadOnly: true`).
 class DiaryAspectSection extends DefaultSection {
-  /// Nomor urut aspek yang ditampilkan di depan judul (contoh: `1`, `2`, `3`).
-  final int aspectNumber;
-
   /// Metadata aspek ([DiaryAspect]) yang ditampilkan.
   final DiaryAspect aspect;
 
@@ -33,7 +30,6 @@ class DiaryAspectSection extends DefaultSection {
 
   const DiaryAspectSection({
     super.key,
-    required this.aspectNumber,
     required this.aspect,
     this.controller,
     this.readOnlyText,
@@ -80,7 +76,7 @@ class DiaryAspectSection extends DefaultSection {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$aspectNumber. ${aspect.title}',
+                  aspect.title,
                   style: textTheme.titleMedium?.copyWith(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w600,
@@ -131,12 +127,7 @@ class DiaryAspectSection extends DefaultSection {
               child: Icon(aspect.icon, size: 18, color: AppColors.forestGreen),
             ),
             const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                '$aspectNumber. ${aspect.title}',
-                style: textTheme.titleMedium,
-              ),
-            ),
+            Expanded(child: Text(aspect.title, style: textTheme.titleMedium)),
           ],
         ),
         const SizedBox(height: 8),

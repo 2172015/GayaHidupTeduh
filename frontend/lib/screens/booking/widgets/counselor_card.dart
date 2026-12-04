@@ -4,31 +4,19 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../models/counselor.dart';
+import '../../../models/user/user_profile.dart';
 import '../../../widgets/cards/default_card.dart';
-import '../../../widgets/common/pill.dart';
-import '../../../widgets/common/profile_avatar.dart';
+import '../../../widgets/display/pill.dart';
+import '../../../widgets/display/profile_avatar.dart';
 
-/// Menampilkan kartu informasi [Counselor] beserta pilihan slot jam yang memenuhi
-/// batas waktu minimal +24 jam serta pembatasan 1 konselor per checkout.
+/// Menampilkan kartu informasi konselor ([UserProfile]) beserta pilihan slot jam
+/// yang memenuhi batas waktu minimal +24 jam serta pembatasan 1 konselor per checkout.
 class CounselorCard extends DefaultCard {
-  /// Data konselor yang ditampilkan.
-  final Counselor counselor;
-
-  /// Tanggal jadwal sesi yang sedang dilihat.
+  final UserProfile counselor;
   final DateTime selectedDate;
-
-  /// Daftar jam yang sudah dipilih di keranjang pada [selectedDate].
   final Set<String> selectedTimeSlots;
-
-  /// Menandakan keranjang sudah berisi slot dari konselor lain sehingga kartu
-  /// dan seluruh slot waktunya tampil dalam kondisi tidak aktif (*inactive*).
   final bool isLockedByOtherCounselor;
-
-  /// Callback saat slot jam diketuk.
   final ValueChanged<String> onTimeSlotTapped;
-
-  /// Callback saat pengguna mengetuk profil konselor.
   final VoidCallback onViewProfileTapped;
 
   const CounselorCard({
@@ -51,14 +39,14 @@ class CounselorCard extends DefaultCard {
   @override
   Widget buildCardBody(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final availableSlots = counselor.availableTimeSlotsForDate(selectedDate);
+    final detail = counselor.counselorDetail!;
+    final availableSlots = detail.availableTimeSlotsForDate(selectedDate);
 
     return Opacity(
       opacity: isLockedByOtherCounselor ? 0.62 : 1.0,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Kolom Kiri: Avatar, Rating, View Profile
           Column(
             children: [
               ProfileAvatar(
@@ -78,7 +66,7 @@ class CounselorCard extends DefaultCard {
                   ),
                   const SizedBox(width: 3),
                   Text(
-                    '${counselor.rating}',
+                    '${detail.rating}',
                     style: textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: AppColors.forestGreen,
@@ -102,15 +90,33 @@ class CounselorCard extends DefaultCard {
           ),
           const SizedBox(width: 14),
 
-          // Kolom Kanan: Nama, Role, Spesialisasi, Slot Jam, Harga
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(counselor.name, style: textTheme.titleMedium),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        counselor.fullName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleMedium,
+                      ),
+                    ),
+                    if (counselor.isVerifiedCounselor) ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.verified_rounded,
+                        size: 17,
+                        color: Color(0xFF1D9BF0),
+                      ),
+                    ],
+                  ],
+                ),
                 const SizedBox(height: 2),
                 Text(
-                  '${counselor.role} • ${counselor.specialty}',
+                  '${detail.professionTitle} • ${detail.specialty}',
                   style: textTheme.bodySmall?.copyWith(
                     color: AppColors.mutedText,
                   ),
@@ -130,7 +136,7 @@ class CounselorCard extends DefaultCard {
                     spacing: 6,
                     runSpacing: 6,
                     children: availableSlots.map((slot) {
-                      final isBooked = counselor.isSlotBooked(slot);
+                      final isBooked = detail.isSlotBooked(slot);
                       final isSelected = selectedTimeSlots.contains(slot);
                       final isInactive = isBooked || isLockedByOtherCounselor;
 
@@ -172,7 +178,7 @@ class CounselorCard extends DefaultCard {
                 Align(
                   alignment: Alignment.centerRight,
                   child: Text(
-                    counselor.formattedFeePerSession,
+                    detail.formattedFeePerSession,
                     style: textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: AppColors.forestGreen,

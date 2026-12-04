@@ -1,5 +1,5 @@
-import '../models/user_model.dart';
-import '../models/user_profile.dart';
+import '../models/user/user_model.dart';
+import '../models/user/user_profile.dart';
 
 abstract class AuthService {
   Future<UserModel?> getCurrentUser();

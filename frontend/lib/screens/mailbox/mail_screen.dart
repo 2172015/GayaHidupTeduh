@@ -4,39 +4,24 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../models/counseling_booking.dart';
-import '../../models/mail_message.dart';
+import '../../models/counseling/counseling_booking.dart';
+import '../../models/mail/mail_message.dart';
 import '../../services/mailbox_service.dart';
-import '../../widgets/common/profile_avatar.dart';
-import '../../widgets/common/teduh_scaffold.dart';
-import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/display/profile_avatar.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/layout/teduh_scroll_header.dart';
 import 'widgets/mail_composer_bar.dart';
 import 'widgets/receiver_bubble.dart';
 import 'widgets/sender_bubble.dart';
 
-/// Layar percakapan langsung (*chat room*) 1-on-1 pada fitur **Mail**.
-///
-/// Menggunakan [SenderBubble] untuk pesan dari [currentUserId] dan
-/// [ReceiverBubble] untuk pesan dari lawan bicara sehingga tetap konsisten
-/// baik saat dibuka dari sisi klien maupun konselor.
 class MailScreen extends StatefulWidget {
-  /// Data sesi konseling terkait.
   final CounselingBooking booking;
-
-  /// ID pengguna aktif yang membuka ruang Mail.
   final String currentUserId;
-
-  /// Nama pengguna aktif yang membuka ruang Mail.
   final String currentUserName;
-
-  /// Path avatar pengguna aktif.
   final String currentUserAvatarAsset;
-
   final String? peerName;
   final String? peerSubtitle;
   final String? peerAvatarAsset;
-
-  /// Layanan data Mail.
   final MailboxService? mailboxService;
 
   const MailScreen({
@@ -70,19 +55,19 @@ class _MailScreenState extends State<MailScreen> {
       id: 'sample-1',
       fileName: 'catatan_sesi_1.png',
       assetPath: 'assets/images/homepage/Streak1-png.png',
-      sizeInBytes: 640 * 1024, // 640 KB
+      sizeInBytes: 640 * 1024,
     ),
     MailAttachment(
       id: 'sample-2',
       fileName: 'jurnal_emosi.png',
       assetPath: 'assets/images/moodtracker/Tenang.png',
-      sizeInBytes: 1180 * 1024, // 1.2 MB
+      sizeInBytes: 1180 * 1024,
     ),
     MailAttachment(
       id: 'sample-3',
       fileName: 'lembar_latihan.png',
       assetPath: 'assets/images/homepage/Streak2-png.png',
-      sizeInBytes: 1750 * 1024, // 1.7 MB
+      sizeInBytes: 1750 * 1024,
     ),
   ];
 
@@ -128,6 +113,7 @@ class _MailScreenState extends State<MailScreen> {
   }
 
   void _handleAddAttachment() {
+    if (widget.booking.isMailReadOnly) return;
     if (_attachments.length >= MailboxService.maxAttachmentsPerMessage) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -164,6 +150,7 @@ class _MailScreenState extends State<MailScreen> {
   }
 
   Future<void> _handleSendMessage() async {
+    if (widget.booking.isMailReadOnly) return;
     final text = _messageController.text.trim();
     if (text.isEmpty && _attachments.isEmpty) return;
 
@@ -199,9 +186,13 @@ class _MailScreenState extends State<MailScreen> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final counselor = widget.booking.primaryItem.counselor;
-    final headerName = widget.peerName ?? counselor.name;
-    final headerSubtitle = widget.peerSubtitle ?? counselor.role;
+    final headerName = widget.peerName ?? counselor.fullName;
+    final headerSubtitle =
+        widget.peerSubtitle ??
+        counselor.counselorDetail?.professionTitle ??
+        counselor.role.displayName;
     final headerAvatar = widget.peerAvatarAsset ?? counselor.avatarAsset;
+    final isReadOnly = widget.booking.isMailReadOnly;
 
     return TeduhScaffold(
       backgroundColor: AppColors.forestGreen,
@@ -209,7 +200,6 @@ class _MailScreenState extends State<MailScreen> {
       safeAreaTop: false,
       body: Column(
         children: [
-          // Header Ringkas: Foto Profil & Nama Lawan Bicara (Konselor / Klien)
           TeduhScrollHeader(
             title: headerName,
             scrollProgress: 1.0,
@@ -256,7 +246,6 @@ class _MailScreenState extends State<MailScreen> {
 
           const SizedBox(height: 6),
 
-          // Ruang Percakapan 1-on-1 di Atas Permukaan Warm Ivory
           Expanded(
             child: ClipRRect(
               borderRadius: const BorderRadius.vertical(
@@ -297,12 +286,16 @@ class _MailScreenState extends State<MailScreen> {
                                     ),
                                     const SizedBox(height: 12),
                                     Text(
-                                      'Mulai percakapan',
+                                      isReadOnly
+                                          ? 'Tidak ada riwayat pesan'
+                                          : 'Mulai percakapan',
                                       style: textTheme.titleMedium,
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      'Kirim pesan atau lampiran pendukung untuk berdiskusi sebelum maupun sesudah sesi.',
+                                      isReadOnly
+                                          ? 'Masa pengiriman pesan untuk sesi ini telah berakhir.'
+                                          : 'Kirim pesan atau lampiran pendukung untuk berdiskusi sebelum maupun sesudah sesi.',
                                       textAlign: TextAlign.center,
                                       style: textTheme.bodySmall,
                                     ),
@@ -346,16 +339,55 @@ class _MailScreenState extends State<MailScreen> {
                             ),
                     ),
 
-                    // Bilah Penulisan Pesan & Lampiran
-                    MailComposerBar(
-                      controller: _messageController,
-                      attachments: _attachments,
-                      onAddAttachment: _handleAddAttachment,
-                      onRemoveAttachment: (idx) =>
-                          setState(() => _attachments.removeAt(idx)),
-                      onSend: _handleSendMessage,
-                      isSending: _isSending,
-                    ),
+                    if (isReadOnly)
+                      Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: AppColors.pureWhite,
+                          border: Border(
+                            top: BorderSide(
+                              color: AppColors.forestGreen.withValues(
+                                alpha: 0.14,
+                              ),
+                            ),
+                          ),
+                        ),
+                        child: SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.lock_clock_outlined,
+                                  size: 20,
+                                  color: AppColors.mutedText,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Sesi telah berakhir lebih dari 48 jam. Riwayat pesan tetap dapat dibaca, namun pengiriman pesan baru telah ditutup.',
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: AppColors.mutedText,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      MailComposerBar(
+                        controller: _messageController,
+                        attachments: _attachments,
+                        onAddAttachment: _handleAddAttachment,
+                        onRemoveAttachment: (idx) =>
+                            setState(() => _attachments.removeAt(idx)),
+                        onSend: _handleSendMessage,
+                        isSending: _isSending,
+                      ),
                   ],
                 ),
               ),

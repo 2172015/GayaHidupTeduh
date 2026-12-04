@@ -1,9 +1,9 @@
 /// Kontrak layanan dan implementasi mock untuk pengelolaan data Mood Tracker.
 library;
 
-import '../models/mood_detail.dart';
-import '../models/mood_dimension.dart';
-import '../models/mood_record.dart';
+import '../models/mood/mood_detail.dart';
+import '../models/mood/mood_dimension.dart';
+import '../models/mood/mood_record.dart';
 
 /// Kontrak layanan CRUD untuk check-in suasana hati harian ([MoodRecord]),
 /// dimensi aktif ([MoodDimension]), dan perhitungan *streak* Pohon Kehidupan.

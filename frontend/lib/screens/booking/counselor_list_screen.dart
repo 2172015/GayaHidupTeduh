@@ -4,21 +4,22 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../models/counselor.dart';
+import '../../models/counseling/counselor_detail.dart';
+import '../../models/user/user_profile.dart';
 import '../../services/counseling_service.dart';
-import '../../widgets/common/search_filter_bar.dart';
-import '../../widgets/common/teduh_scaffold.dart';
-import '../../widgets/common/teduh_scroll_header.dart';
-import '../../widgets/common/week_calendar_strip.dart';
+import '../../widgets/inputs/search_filter_bar.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/layout/teduh_scroll_header.dart';
+import '../../widgets/display/week_calendar_strip.dart';
 import '../../widgets/sections/default_hero_section.dart';
 import '../../widgets/sections/default_section.dart';
-import '../payment/checkout_screen.dart';
+import '../payment/client/checkout_screen.dart';
 import 'counselor_profile_screen.dart';
 import 'widgets/booking_calendar_card.dart';
 import 'widgets/counselor_card.dart';
 
 /// Layar pemesanan sesi yang menampilkan pemilih tanggal (+24 jam), pencarian nama,
-/// filter spesialisasi, serta daftar [Counselor] dengan guard 1 konselor per checkout.
+/// filter spesialisasi, serta daftar konselor ([UserProfile]) dengan guard 1 konselor per checkout.
 class CounselorListScreen extends StatefulWidget {
   /// ID pengguna aktif.
   final String userId;
@@ -56,7 +57,7 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
   @override
   void initState() {
     super.initState();
-    _earliestDate = Counselor.earliestBookableDate();
+    _earliestDate = CounselorDetail.earliestBookableDate();
     final initial = widget.initialDate;
     if (initial != null) {
       final normInitial = DateTime(initial.year, initial.month, initial.day);
@@ -88,7 +89,7 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
     super.dispose();
   }
 
-  Set<String> _selectedSlotsFor(Counselor counselor) {
+  Set<String> _selectedSlotsFor(UserProfile counselor) {
     return widget.counselingService
         .getCartItems()
         .where(
@@ -238,7 +239,7 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
     });
   }
 
-  Future<void> _openProfile(Counselor counselor) async {
+  Future<void> _openProfile(UserProfile counselor) async {
     await Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
@@ -270,13 +271,19 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final allCounselors = widget.counselingService.getCounselors();
-    final specialties = allCounselors.map((c) => c.specialty).toSet().toList();
+    final specialties = allCounselors
+        .map((c) => c.counselorDetail?.specialty ?? '')
+        .where((s) => s.isNotEmpty)
+        .toSet()
+        .toList();
 
     final query = _searchQuery.trim().toLowerCase();
     final filteredCounselors = allCounselors.where((c) {
-      final matchesName = query.isEmpty || c.name.toLowerCase().contains(query);
+      final matchesName =
+          query.isEmpty || c.fullName.toLowerCase().contains(query);
       final matchesSpec =
-          _selectedSpecialty == null || c.specialty == _selectedSpecialty;
+          _selectedSpecialty == null ||
+          c.counselorDetail?.specialty == _selectedSpecialty;
       return matchesName && matchesSpec;
     }).toList();
 
@@ -290,7 +297,6 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
       safeAreaTop: false,
       body: Column(
         children: [
-          // Header Forest Green Konsisten
           TeduhScrollHeader(
             title: 'Counselors',
             scrollProgress: _scrollProgress,
@@ -299,7 +305,6 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
             scrolledBackgroundColor: AppColors.forestGreen,
           ),
 
-          // Konten Utama
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -307,7 +312,6 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
                   controller: _scrollController,
                   physics: const ClampingScrollPhysics(),
                   slivers: [
-                    // Zona 1 (Forest Green): Hero Section
                     SliverToBoxAdapter(
                       child: ColoredBox(
                         color: AppColors.forestGreen,
@@ -323,7 +327,6 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
                       ),
                     ),
 
-                    // Zona 2 (Warm Ivory): Strip Kalender, Search/Filter & Daftar Konselor
                     SliverToBoxAdapter(
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
@@ -337,7 +340,6 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              // Strip Kalender Mingguan (Tidak bisa mundur sebelum besok / +24 jam)
                               WeekCalendarStrip(
                                 selectedDate: _selectedDate,
                                 minDate: _earliestDate,
@@ -354,7 +356,6 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
                                 ),
                               ),
 
-                              // Bilah Pencarian Nama & Tombol Filter Spesialisasi
                               SearchFilterBar(
                                 controller: _searchController,
                                 query: _searchQuery,
@@ -376,7 +377,6 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
                                     _openSpecialtyFilterSheet(specialties),
                               ),
 
-                              // Keterangan Slot Booked & Konselor Terpilih
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   24,
@@ -389,7 +389,7 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
                                     if (activeCounselor != null)
                                       Expanded(
                                         child: Text(
-                                          'Terpilih: ${activeCounselor.name}',
+                                          'Terpilih: ${activeCounselor.fullName}',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: textTheme.labelSmall?.copyWith(
@@ -411,7 +411,6 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
                                 ),
                               ),
 
-                              // Daftar Konselor
                               if (filteredCounselors.isEmpty)
                                 DefaultSection(
                                   padding: const EdgeInsets.symmetric(
@@ -499,7 +498,6 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
             ),
           ),
 
-          // Bottom Sticky Action Bar
           Container(
             width: double.infinity,
             decoration: BoxDecoration(

@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../widgets/cards/default_card.dart';
-import '../../widgets/common/pill.dart';
-import '../../widgets/common/teduh_scaffold.dart';
-import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/display/pill.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/layout/teduh_scroll_header.dart';
 import '../../widgets/sections/default_hero_section.dart';
 import '../../widgets/sections/default_section.dart';
 

@@ -1,7 +1,7 @@
 /// Layanan analisis ringkasan refleksi diary untuk halaman Beranda.
 library;
 
-import '../models/diary.dart';
+import '../models/diary/diary.dart';
 
 /// Hasil ringkasan analisis dari catatan diary pengguna.
 class DiaryAnalysisResult {

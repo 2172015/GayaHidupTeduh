@@ -1,18 +1,20 @@
-/// Halaman penyuntingan profil dan pemilihan avatar preset pengguna.
+/// Halaman penyuntingan profil bersama untuk Klien dan Konselor.
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/form_validator.dart';
-import '../../models/user_gender.dart';
-import '../../models/user_profile.dart';
+import '../../models/counseling/counselor_detail.dart';
+import '../../models/user/user_gender.dart';
+import '../../models/user/user_profile.dart';
 import '../../services/profile_service.dart';
-import '../../widgets/common/gender_radio_group.dart';
-import '../../widgets/common/teduh_bottom_action_bar.dart';
-import '../../widgets/common/teduh_loading_overlay.dart';
-import '../../widgets/common/teduh_scaffold.dart';
-import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/inputs/gender_radio_group.dart';
+import '../../widgets/layout/teduh_bottom_action_bar.dart';
+import '../../widgets/dialogs/teduh_loading_overlay.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/layout/teduh_scroll_header.dart';
 import '../../widgets/inputs/teduh_phone_field.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
 import '../../widgets/sections/default_section.dart';
@@ -35,15 +37,24 @@ class EditProfileScreen extends StatefulWidget {
 class _EditProfileScreenState extends State<EditProfileScreen> {
   static const int _maxFullNameLength = FormValidator.maxNameLength;
   static const int _maxPhoneDigits = TeduhPhoneField.defaultMaxDigits;
+  static const int _maxProfessionLength = 40;
+  static const int _maxSpecialtyLength = 60;
+  static const int _maxBioLength = 250;
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _fullNameController;
   late final TextEditingController _phoneController;
+  late final TextEditingController _professionController;
+  late final TextEditingController _specialtyController;
+  late final TextEditingController _feeController;
+  late final TextEditingController _bioController;
 
   late String _selectedCountryCode;
   late UserGender _selectedGender;
   late String _selectedAvatar;
   bool _isSaving = false;
+
+  bool get _isCounselor => widget.profile.isCounselor;
 
   @override
   void initState() {
@@ -59,11 +70,29 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _phoneController = TextEditingController(
       text: _clampInitial(parsedPhone.localNumber, _maxPhoneDigits),
     );
+
+    final detail = widget.profile.counselorDetail;
+    _professionController = TextEditingController(
+      text: _clampInitial(detail?.professionTitle ?? '', _maxProfessionLength),
+    );
+    _specialtyController = TextEditingController(
+      text: _clampInitial(detail?.specialty ?? '', _maxSpecialtyLength),
+    );
+    _feeController = TextEditingController(
+      text: detail != null ? detail.feePerSession.toString() : '',
+    );
+    _bioController = TextEditingController(
+      text: _clampInitial(detail?.bio ?? '', _maxBioLength),
+    );
+
     _selectedGender = widget.profile.gender;
     _selectedAvatar = widget.profile.avatarAsset;
 
     _fullNameController.addListener(_onFormFieldChanged);
     _phoneController.addListener(_onFormFieldChanged);
+    _professionController.addListener(_onFormFieldChanged);
+    _specialtyController.addListener(_onFormFieldChanged);
+    _bioController.addListener(_onFormFieldChanged);
   }
 
   String _clampInitial(String value, int maxLength) {
@@ -85,20 +114,29 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void dispose() {
     _fullNameController.removeListener(_onFormFieldChanged);
     _phoneController.removeListener(_onFormFieldChanged);
+    _professionController.removeListener(_onFormFieldChanged);
+    _specialtyController.removeListener(_onFormFieldChanged);
+    _bioController.removeListener(_onFormFieldChanged);
     _fullNameController.dispose();
     _phoneController.dispose();
+    _professionController.dispose();
+    _specialtyController.dispose();
+    _feeController.dispose();
+    _bioController.dispose();
     super.dispose();
   }
 
   void _onGenderChanged(UserGender newGender) {
     setState(() {
       _selectedGender = newGender;
-      if (newGender == UserGender.male &&
-          !AvatarPresetSelector.malePresets.contains(_selectedAvatar)) {
-        _selectedAvatar = AvatarPresetSelector.malePresets.first;
-      } else if (newGender == UserGender.female &&
-          !AvatarPresetSelector.femalePresets.contains(_selectedAvatar)) {
-        _selectedAvatar = AvatarPresetSelector.femalePresets.first;
+      if (!_isCounselor) {
+        if (newGender == UserGender.male &&
+            !AvatarPresetSelector.malePresets.contains(_selectedAvatar)) {
+          _selectedAvatar = AvatarPresetSelector.malePresets.first;
+        } else if (newGender == UserGender.female &&
+            !AvatarPresetSelector.femalePresets.contains(_selectedAvatar)) {
+          _selectedAvatar = AvatarPresetSelector.femalePresets.first;
+        }
       }
     });
   }
@@ -107,6 +145,36 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSaving = true);
+
+    CounselorDetail? updatedDetail = widget.profile.counselorDetail;
+    if (_isCounselor) {
+      final parsedFee =
+          int.tryParse(_feeController.text.trim()) ??
+          updatedDetail?.feePerSession ??
+          150000;
+      updatedDetail =
+          (updatedDetail ??
+                  CounselorDetail(
+                    userId: widget.profile.id,
+                    professionTitle: 'Konselor',
+                    specialty: '',
+                    bio: '',
+                    feePerSession: parsedFee,
+                  ))
+              .copyWith(
+                professionTitle: _clampTrimmed(
+                  _professionController.text,
+                  _maxProfessionLength,
+                ),
+                specialty: _clampTrimmed(
+                  _specialtyController.text,
+                  _maxSpecialtyLength,
+                ),
+                feePerSession: parsedFee,
+                bio: _clampTrimmed(_bioController.text, _maxBioLength),
+              );
+    }
+
     final updated = await widget.profileService.updateProfile(
       widget.profile.copyWith(
         fullName: _clampTrimmed(_fullNameController.text, _maxFullNameLength),
@@ -116,6 +184,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
         gender: _selectedGender,
         avatarAsset: _selectedAvatar,
+        counselorDetail: updatedDetail,
       ),
     );
 
@@ -178,26 +247,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         DefaultSection(
                           title: 'Informasi Pribadi',
                           titleStyle: textTheme.titleLarge,
-                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
                           headerSpacing: 14,
+                          showBottomDivider: _isCounselor,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _buildLabelWithCounter(
                                 textTheme: textTheme,
-                                label: 'Nama Lengkap',
+                                label: _isCounselor
+                                    ? 'Nama Lengkap & Gelar'
+                                    : 'Nama Lengkap',
                                 currentLength: _fullNameController.text.length,
                                 maxLength: _maxFullNameLength,
                               ),
                               TeduhTextField(
                                 controller: _fullNameController,
-                                hintText: 'Masukkan nama lengkap',
+                                hintText: _isCounselor
+                                    ? 'Contoh: Clara Elson, Psikolog'
+                                    : 'Masukkan nama lengkap',
                                 maxLength: _maxFullNameLength,
                                 textCapitalization: TextCapitalization.words,
-                                validator: (val) => FormValidator.validateName(
-                                  val,
-                                  maxLength: _maxFullNameLength,
-                                ),
+                                validator: (val) => _isCounselor
+                                    ? ((val == null || val.trim().length < 2)
+                                          ? 'Minimal 2 karakter.'
+                                          : null)
+                                    : FormValidator.validateName(
+                                        val,
+                                        maxLength: _maxFullNameLength,
+                                      ),
                               ),
                               const SizedBox(height: 14),
 
@@ -225,6 +303,99 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             ],
                           ),
                         ),
+
+                        // Section Tambahan Khusus Konselor
+                        if (_isCounselor)
+                          DefaultSection(
+                            title: 'Informasi Praktik',
+                            titleStyle: textTheme.titleLarge,
+                            padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
+                            headerSpacing: 14,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _buildLabelWithCounter(
+                                  textTheme: textTheme,
+                                  label: 'Profesi / Peran',
+                                  currentLength:
+                                      _professionController.text.length,
+                                  maxLength: _maxProfessionLength,
+                                ),
+                                TeduhTextField(
+                                  controller: _professionController,
+                                  hintText:
+                                      'Contoh: Psikolog, Counselor, Therapist',
+                                  maxLength: _maxProfessionLength,
+                                  textCapitalization: TextCapitalization.words,
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
+                                      ? 'Wajib diisi.'
+                                      : null,
+                                ),
+                                const SizedBox(height: 14),
+
+                                _buildLabelWithCounter(
+                                  textTheme: textTheme,
+                                  label: 'Spesialisasi',
+                                  currentLength:
+                                      _specialtyController.text.length,
+                                  maxLength: _maxSpecialtyLength,
+                                ),
+                                TeduhTextField(
+                                  controller: _specialtyController,
+                                  hintText: 'Contoh: Mindfulness Specialist',
+                                  maxLength: _maxSpecialtyLength,
+                                  textCapitalization: TextCapitalization.words,
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
+                                      ? 'Wajib diisi.'
+                                      : null,
+                                ),
+                                const SizedBox(height: 14),
+
+                                _buildLabel(
+                                  textTheme,
+                                  'Tarif Default per Sesi (Rp)',
+                                ),
+                                TeduhTextField(
+                                  controller: _feeController,
+                                  hintText: 'Contoh: 250000',
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  validator: (v) {
+                                    final n = int.tryParse((v ?? '').trim());
+                                    if (n == null || n <= 0) {
+                                      return 'Masukkan nominal yang valid.';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                                const SizedBox(height: 14),
+
+                                _buildLabelWithCounter(
+                                  textTheme: textTheme,
+                                  label: 'Bio Singkat',
+                                  currentLength: _bioController.text.length,
+                                  maxLength: _maxBioLength,
+                                ),
+                                TeduhTextField(
+                                  controller: _bioController,
+                                  hintText: 'Ceritakan pendekatan konseling dan pengalamanmu...',
+                                  maxLength: _maxBioLength,
+                                  maxLines: 4,
+                                  minLines: 3,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  validator: (v) =>
+                                      (v == null || v.trim().isEmpty)
+                                      ? 'Bio singkat wajib diisi.'
+                                      : null,
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),

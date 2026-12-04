@@ -1,8 +1,8 @@
 /// Layanan percakapan Mail 1-on-1 antara klien dan konselor.
 library;
 
-import '../models/counseling_booking.dart';
-import '../models/mail_message.dart';
+import '../models/counseling/counseling_booking.dart';
+import '../models/mail/mail_message.dart';
 
 abstract class MailboxService {
   /// Batas maksimal karakter teks per pengiriman pesan.

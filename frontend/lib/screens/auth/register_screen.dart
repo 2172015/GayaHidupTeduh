@@ -6,18 +6,18 @@ import 'package:flutter/material.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/form_validator.dart';
-import '../../models/user_gender.dart';
-import '../../models/user_model.dart';
-import '../../models/user_profile.dart';
+import '../../models/user/user_gender.dart';
+import '../../models/user/user_model.dart';
+import '../../models/user/user_profile.dart';
 import '../../services/auth_service.dart';
-import '../../widgets/common/gender_radio_group.dart';
-import '../../widgets/common/teduh_loading_overlay.dart';
-import '../../widgets/common/teduh_logo.dart';
-import '../../widgets/common/teduh_scaffold.dart';
+import '../../widgets/inputs/gender_radio_group.dart';
+import '../../widgets/dialogs/teduh_loading_overlay.dart';
+import '../../widgets/display/teduh_logo.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
 import '../../widgets/inputs/password_strength_checklist.dart';
 import '../../widgets/inputs/teduh_phone_field.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
-import '../home/home_screen.dart';
+import '../home/client/home_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   final AuthService? authService;

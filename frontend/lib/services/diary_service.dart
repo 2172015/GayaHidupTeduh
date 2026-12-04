@@ -1,9 +1,9 @@
 /// Kontrak layanan dan implementasi mock untuk pengelolaan data Diary.
 library;
 
-import '../models/diary.dart';
-import '../models/diary_aspect.dart';
-import '../models/diary_detail.dart';
+import '../models/diary/diary.dart';
+import '../models/diary/diary_aspect.dart';
+import '../models/diary/diary_detail.dart';
 
 /// Kontrak layanan CRUD untuk halaman [Diary], relasi [DiaryDetail],
 /// serta pengambilan daftar aspek aktif dari master [DiaryAspect].

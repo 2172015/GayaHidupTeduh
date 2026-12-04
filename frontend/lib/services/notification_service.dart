@@ -1,7 +1,7 @@
 /// Kontrak dan implementasi mock untuk pengelolaan notifikasi pengguna.
 library;
 
-import '../models/app_notification.dart';
+import '../models/common/app_notification.dart';
 
 /// Kontrak layanan pengambilan, pembaruan status, dan penghapusan notifikasi.
 abstract class NotificationService {

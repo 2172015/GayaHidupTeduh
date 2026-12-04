@@ -4,17 +4,17 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
-import '../../models/diary.dart';
-import '../../models/diary_detail.dart';
+import '../../models/diary/diary.dart';
+import '../../models/diary/diary_detail.dart';
 import '../../services/diary_service.dart';
-import '../../widgets/common/pill.dart';
-import '../../widgets/common/teduh_bottom_action_bar.dart';
-import '../../widgets/common/teduh_confirm_dialog.dart';
-import '../../widgets/common/teduh_loading_overlay.dart';
-import '../../widgets/common/teduh_scaffold.dart';
-import '../../widgets/common/teduh_scroll_header.dart';
+import '../../widgets/display/pill.dart';
+import '../../widgets/layout/teduh_bottom_action_bar.dart';
+import '../../widgets/dialogs/teduh_confirm_dialog.dart';
+import '../../widgets/dialogs/teduh_loading_overlay.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/layout/teduh_scroll_header.dart';
 import '../../widgets/sections/default_hero_section.dart';
-import 'diary_form_screen.dart';
+import 'client/diary_form_screen.dart';
 import 'widgets/diary_aspect_section.dart';
 
 /// Layar tampilan baca untuk melihat seluruh isi refleksi pada satu [Diary].
@@ -48,6 +48,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   double _scrollProgress = 0.0;
   bool _hasUpdated = false;
   bool _isDeleting = false;
+
+  bool get _canModify => !widget.isReadOnly && _currentDiary.canEdit;
 
   @override
   void initState() {
@@ -112,6 +114,19 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   Future<void> _confirmAndDelete() async {
     if (widget.isReadOnly) return;
 
+    if (!_currentDiary.canEdit) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Batas waktu penghapusan (23:59 di hari pembuatan) telah berakhir.',
+          ),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+      return;
+    }
+
     final confirmed = await TeduhConfirmDialog.show(
       context,
       title: 'Hapus Cerita Ini?',
@@ -131,7 +146,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canEdit = !widget.isReadOnly && _currentDiary.canEdit;
+    final canModify = _canModify;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     final indexedDetails = _currentDiary.details.asMap().entries.toList();
@@ -159,7 +174,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
         child: TeduhScaffold(
           useGradient: false,
           safeAreaTop: false,
-          bottomActionBar: canEdit
+          bottomActionBar: canModify
               ? TeduhBottomActionBar.outlined(
                   label: 'Edit My Story',
                   onPressed: _goToEdit,
@@ -175,7 +190,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                 initialBackgroundColor: AppColors.forestGreen,
                 scrolledBackgroundColor: AppColors.forestGreen,
                 fadeActionsWithScroll: true,
-                actions: widget.isReadOnly
+                actions: !canModify
                     ? const []
                     : [
                         TeduhHeaderCircleButton(
@@ -229,23 +244,23 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                                   ),
                                   if (!widget.isReadOnly)
                                     Pill(
-                                      icon: canEdit
+                                      icon: canModify
                                           ? Icons.edit_outlined
                                           : Icons.lock_clock_outlined,
-                                      label: canEdit
+                                      label: canModify
                                           ? 'Dapat Diedit s.d. 23:59'
                                           : 'Terkunci',
-                                      backgroundColor: canEdit
+                                      backgroundColor: canModify
                                           ? AppColors.sageGreen
                                           : AppColors.pureWhite.withValues(
                                               alpha: 0.16,
                                             ),
-                                      foregroundColor: canEdit
+                                      foregroundColor: canModify
                                           ? AppColors.forestGreen
                                           : AppColors.offWhite,
                                     ),
                                 ],
-                                trailingAction: widget.isReadOnly
+                                trailingAction: !canModify
                                     ? null
                                     : TeduhHeaderCircleButton(
                                         icon: Icons.delete_outline_rounded,
@@ -272,16 +287,14 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                               width: double.infinity,
                               color: AppColors.warmIvory,
                               padding: EdgeInsets.only(
-                                bottom: 24 + (canEdit ? 0 : bottomInset),
+                                bottom: 24 + (canModify ? 0 : bottomInset),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: orderedEntries.map((entry) {
-                                  final originalNumber = entry.key + 1;
                                   final detail = entry.value;
                                   return DiaryAspectSection(
-                                    aspectNumber: originalNumber,
                                     aspect: detail.aspect,
                                     isReadOnly: true,
                                     readOnlyText: detail.content,

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/auth_service.dart';
-import '../../widgets/common/loading_screen.dart';
-import '../home/home_screen.dart';
+import '../../widgets/dialogs/loading_screen.dart';
+import '../home/client/home_screen.dart';
 import 'login_screen.dart';
 
 class AuthGateScreen extends StatefulWidget {

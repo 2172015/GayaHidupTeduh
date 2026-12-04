@@ -4,19 +4,14 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../models/counseling_booking.dart';
-import '../../../widgets/common/pill.dart';
-import '../../../widgets/common/profile_avatar.dart';
+import '../../../models/counseling/counseling_booking.dart';
+import '../../../widgets/display/pill.dart';
+import '../../../widgets/display/profile_avatar.dart';
 import '../../../widgets/sections/default_hero_section.dart';
-import '../../counseling/widgets/counseling_status_pill.dart';
+import '../../counseling/client/widgets/counseling_status_pill.dart';
 
-/// Bagian kepala halaman (*hero section*) yang menampilkan [ProfileAvatar] konselor,
-/// nama, peran, lencana [CounselingStatusPill], serta nomor sesi opsional.
 class CounselorSessionHeader extends DefaultHeroSection {
-  /// Data pemesanan sesi konseling yang ditampilkan.
   final CounselingBooking booking;
-
-  /// Menampilkan [Pill] nomor sesi di samping status sesi.
   final bool showSessionIdBadge;
 
   CounselorSessionHeader({
@@ -35,8 +30,10 @@ class CounselorSessionHeader extends DefaultHeroSection {
            borderColor: AppColors.sageGreen,
            borderWidth: 2,
          ),
-         title: booking.primaryItem.counselor.name,
-         subtitle: booking.primaryItem.counselor.role,
+         title: booking.primaryItem.counselor.fullName,
+         subtitle:
+             booking.primaryItem.counselor.counselorDetail?.professionTitle ??
+             booking.primaryItem.counselor.role.displayName,
          statusPills: [
            CounselingStatusPill(
              status: booking.status,

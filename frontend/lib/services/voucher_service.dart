@@ -1,4 +1,4 @@
-import '../models/voucher.dart';
+import '../models/user/voucher.dart';
 
 abstract class VoucherService {
   Future<List<Voucher>> getUserVouchers(String userId);

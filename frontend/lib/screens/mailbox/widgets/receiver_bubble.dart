@@ -4,8 +4,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../models/mail_message.dart';
-import '../../../widgets/common/profile_avatar.dart';
+import '../../../models/mail/mail_message.dart';
+import '../../../widgets/display/profile_avatar.dart';
 
 /// Menampilkan gelembung pesan rata kiri untuk pesan yang diterima dari
 /// lawan bicara (berlaku baik dari POV klien maupun konselor).

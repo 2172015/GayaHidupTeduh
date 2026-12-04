@@ -4,7 +4,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../models/mail_message.dart';
+import '../../../models/mail/mail_message.dart';
 import '../../../services/mailbox_service.dart';
 
 /// Komponen input pesan Mail dengan batas maksimal karakter ([maxMessageLength])

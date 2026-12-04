@@ -4,7 +4,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../models/mail_message.dart';
+import '../../../models/mail/mail_message.dart';
 
 /// Menampilkan gelembung pesan rata kanan untuk pesan yang dikirim oleh
 /// pengguna aktif (berlaku baik dari POV klien maupun konselor).

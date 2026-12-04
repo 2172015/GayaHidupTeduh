@@ -1,10 +1,10 @@
 /// Modul layanan analisis psikologis dan refleksi suasana hati harian.
 library;
 
-import '../models/mood_detail.dart';
-import '../models/mood_dimension.dart';
-import '../models/mood_level.dart';
-import '../models/mood_record.dart';
+import '../models/mood/mood_detail.dart';
+import '../models/mood/mood_dimension.dart';
+import '../models/mood/mood_level.dart';
+import '../models/mood/mood_record.dart';
 
 /// Hasil analisis untuk satu dimensi emosi berdasarkan kelompok skor 2 poin
 /// (`1–2`, `3–4`, `5–6`, `7–8`, atau `9–10`).
