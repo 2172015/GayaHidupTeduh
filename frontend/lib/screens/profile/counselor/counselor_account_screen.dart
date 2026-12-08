@@ -300,7 +300,7 @@ class _CounselorAccountScreenState extends State<CounselorAccountScreen> {
       isDestructive: true,
     );
     if (confirmed && mounted) {
-      AppNavigator.toLogin(context);
+      AppNavigator.logout(context);
     }
   }
 

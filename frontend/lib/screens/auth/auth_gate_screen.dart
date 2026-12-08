@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/navigation/app_navigator.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/dialogs/loading_screen.dart';
-import '../home/client/home_screen.dart';
 import 'login_screen.dart';
 
 class AuthGateScreen extends StatefulWidget {
@@ -20,7 +20,7 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
   @override
   void initState() {
     super.initState();
-    _authService = widget.authService ?? MockAuthService();
+    _authService = widget.authService ?? SupabaseAuthService();
     _checkSession();
   }
 
@@ -28,14 +28,14 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
     final currentUser = await _authService.getCurrentUser();
     if (!mounted) return;
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => currentUser != null
-            ? HomeScreen(fullname: currentUser.username)
-            : const LoginScreen(),
-      ),
-    );
+    if (currentUser != null) {
+      AppNavigator.routeByRole(context, currentUser);
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      );
+    }
   }
 
   @override

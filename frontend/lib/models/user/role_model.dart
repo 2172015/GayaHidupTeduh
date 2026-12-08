@@ -1,28 +1,28 @@
-/// Model peran pengguna (`roles`) yang berelasi 1-to-N ke tabel `users`.
+/// Model peran pengguna (`user_roles`) yang berelasi 1-to-N ke tabel `profiles`.
 library;
 
 class RoleModel {
   static const RoleModel client = RoleModel(
-    id: 1,
+    id: 'ROL001',
     name: 'client',
     displayName: 'Klien',
   );
 
   static const RoleModel counselor = RoleModel(
-    id: 2,
+    id: 'ROL002',
     name: 'counselor',
     displayName: 'Konselor',
   );
 
   static const RoleModel admin = RoleModel(
-    id: 3,
+    id: 'ROL003',
     name: 'admin',
     displayName: 'Admin',
   );
 
   static const List<RoleModel> all = [client, counselor, admin];
 
-  final int id;
+  final String id;
   final String name;
   final String displayName;
 
@@ -32,9 +32,17 @@ class RoleModel {
     required this.displayName,
   });
 
-  bool get isClient => name == 'client';
-  bool get isCounselor => name == 'counselor';
-  bool get isAdmin => name == 'admin';
+  bool get isClient => name == 'client' || id == 'ROL001';
+  bool get isCounselor => name == 'counselor' || id == 'ROL002';
+  bool get isAdmin => name == 'admin' || id == 'ROL003';
+
+  factory RoleModel.fromId(String? rawId) {
+    final normalized = (rawId ?? '').trim().toUpperCase();
+    return all.firstWhere(
+      (r) => r.id == normalized,
+      orElse: () => RoleModel.client,
+    );
+  }
 
   factory RoleModel.fromName(String? rawName) {
     final normalized = (rawName ?? '').trim().toLowerCase();
@@ -45,16 +53,24 @@ class RoleModel {
   }
 
   factory RoleModel.fromJson(Map<String, dynamic> json) {
-    return RoleModel(
-      id: (json['id'] as num?)?.toInt() ?? 1,
-      name: (json['name'] ?? 'client').toString().toLowerCase(),
-      displayName: (json['display_name'] ?? 'Klien').toString(),
-    );
+    final rawId = json['id']?.toString();
+    final rawName = (json['role_name'] ?? json['name'])?.toString();
+
+    if (rawId != null && rawId.toUpperCase().startsWith('ROL')) {
+      final matched = RoleModel.fromId(rawId);
+      return RoleModel(
+        id: matched.id,
+        name: (rawName ?? matched.name).toLowerCase(),
+        displayName: json['display_name']?.toString() ?? matched.displayName,
+      );
+    }
+
+    return RoleModel.fromName(rawName);
   }
 
   Map<String, dynamic> toJson() => {
     'id': id,
-    'name': name,
+    'role_name': name,
     'display_name': displayName,
   };
 

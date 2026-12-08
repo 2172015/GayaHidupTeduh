@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 class AnimatedLifeTree extends StatefulWidget {
   final String assetPath;
   final double height;
-  final bool pulse; // true jika belum check-in
+  final bool pulse;
   final Color? color;
   final BlendMode? blendMode;
 
@@ -44,7 +44,6 @@ class _AnimatedLifeTreeState extends State<AnimatedLifeTree>
 
   @override
   Widget build(BuildContext context) {
-    // Hormati pengaturan aksesibilitas "kurangi animasi"
     if (MediaQuery.disableAnimationsOf(context)) {
       return _tree();
     }
@@ -53,12 +52,12 @@ class _AnimatedLifeTreeState extends State<AnimatedLifeTree>
       animation: _curve,
       child: _tree(),
       builder: (context, child) {
-        final t = _curve.value; // 0..1
+        final t = _curve.value;
         return Transform.translate(
-          offset: Offset(0, -6 * t), // naik-turun 6 px
+          offset: Offset(0, -6 * t),
           child: Transform.scale(
             scale: 1.0 + (widget.pulse ? 0.025 : 0.012) * t,
-            alignment: Alignment.bottomCenter, // tumbuh dari akar
+            alignment: Alignment.bottomCenter,
             child: child,
           ),
         );

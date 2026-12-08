@@ -5,28 +5,32 @@ import 'user_profile.dart';
 
 class UserModel {
   final String id;
+  final String userCode;
   final String username;
   final String email;
   final String fullName;
   final String phoneNumber;
   final UserGender gender;
   final String? profilePicture;
+  final String? bio;
   final RoleModel role;
   final CounselorDetail? counselorDetail;
   final bool? acceptsPromoEmails;
   final DateTime? createdAt;
 
-  // Hanya dipakai sementara saat payload register / dummy lokal
+  // Hanya dipakai sementara saat payload register
   final String? password;
 
   const UserModel({
     this.id = '',
+    this.userCode = '',
     required this.username,
     required this.email,
     required this.fullName,
     required this.phoneNumber,
     this.gender = UserGender.preferNotToSay,
     this.profilePicture,
+    this.bio,
     this.role = RoleModel.client,
     this.counselorDetail,
     this.acceptsPromoEmails,
@@ -44,12 +48,14 @@ class UserModel {
   UserProfile toUserProfile() {
     return UserProfile(
       id: id,
+      userCode: userCode,
       username: username,
       email: email,
       fullName: fullName,
       phoneNumber: phoneNumber,
       gender: gender,
       avatarAsset: resolvedProfilePicture,
+      bio: bio,
       role: role,
       counselorDetail: counselorDetail,
     );
@@ -57,12 +63,14 @@ class UserModel {
 
   UserModel copyWith({
     String? id,
+    String? userCode,
     String? username,
     String? email,
     String? fullName,
     String? phoneNumber,
     UserGender? gender,
     String? profilePicture,
+    String? bio,
     RoleModel? role,
     CounselorDetail? counselorDetail,
     bool? acceptsPromoEmails,
@@ -71,12 +79,14 @@ class UserModel {
   }) {
     return UserModel(
       id: id ?? this.id,
+      userCode: userCode ?? this.userCode,
       username: username ?? this.username,
       email: email ?? this.email,
       fullName: fullName ?? this.fullName,
       phoneNumber: phoneNumber ?? this.phoneNumber,
       gender: gender ?? this.gender,
       profilePicture: profilePicture ?? this.profilePicture,
+      bio: bio ?? this.bio,
       role: role ?? this.role,
       counselorDetail: counselorDetail ?? this.counselorDetail,
       acceptsPromoEmails: acceptsPromoEmails ?? this.acceptsPromoEmails,
@@ -92,15 +102,28 @@ class UserModel {
       orElse: () => UserGender.preferNotToSay,
     );
 
-    final parsedRole = json['role'] is Map<String, dynamic>
-        ? RoleModel.fromJson(json['role'] as Map<String, dynamic>)
-        : RoleModel.fromName(json['role']?.toString());
+    final RoleModel parsedRole;
+    if (json['user_roles'] is Map<String, dynamic>) {
+      parsedRole = RoleModel.fromJson(
+        json['user_roles'] as Map<String, dynamic>,
+      );
+    } else if (json['role'] is Map<String, dynamic>) {
+      parsedRole = RoleModel.fromJson(json['role'] as Map<String, dynamic>);
+    } else if (json['role_id'] != null) {
+      parsedRole = RoleModel.fromId(json['role_id'].toString());
+    } else {
+      parsedRole = RoleModel.fromName(json['role']?.toString());
+    }
 
-    final parsedDetail = json['counselor_detail'] is Map<String, dynamic>
-        ? CounselorDetail.fromJson(
-            json['counselor_detail'] as Map<String, dynamic>,
-          )
-        : null;
+    CounselorDetail? parsedDetail;
+    final rawDetail = json['counselor_details'] ?? json['counselor_detail'];
+    if (rawDetail is Map<String, dynamic>) {
+      parsedDetail = CounselorDetail.fromJson(rawDetail);
+    } else if (rawDetail is List && rawDetail.isNotEmpty) {
+      parsedDetail = CounselorDetail.fromJson(
+        rawDetail.first as Map<String, dynamic>,
+      );
+    }
 
     final parsedFullName = (json['full_name'] ?? '').toString().trim();
     final fallbackName =
@@ -108,33 +131,35 @@ class UserModel {
 
     return UserModel(
       id: json['id']?.toString() ?? '',
-      username: json['username'] ?? '',
-      email: json['email'] ?? '',
+      userCode: json['user_code']?.toString() ?? '',
+      username: json['username']?.toString() ?? '',
+      email: json['email']?.toString() ?? '',
       fullName: parsedFullName.isNotEmpty ? parsedFullName : fallbackName,
-      phoneNumber: json['phone_number'] ?? '',
+      phoneNumber: (json['phone'] ?? json['phone_number'] ?? '').toString(),
       gender: parsedGender,
-      profilePicture: json['profile_picture'],
+      profilePicture: (json['avatar_asset'] ?? json['profile_picture'])
+          ?.toString(),
+      bio: json['bio']?.toString(),
       role: parsedRole,
       counselorDetail: parsedDetail,
       acceptsPromoEmails: json['accepts_promo_emails'] as bool?,
       createdAt: json['created_at'] != null
-          ? DateTime.tryParse(json['created_at'])
+          ? DateTime.tryParse(json['created_at'].toString())
           : null,
     );
   }
 
-  Map<String, dynamic> toRegisterJson() {
+  /// Metadata yang dikirim ke `supabase.auth.signUp(data: ...)`
+  /// dan otomatis dibaca oleh trigger `handle_new_auth_user()`.
+  Map<String, dynamic> toSupabaseMetadata() {
     return {
-      'username': username,
-      'email': email,
-      'full_name': fullName,
-      'phone_number': phoneNumber,
-      'gender': gender.name,
       'role_id': role.id,
-      'profile_picture': resolvedProfilePicture,
-      if (acceptsPromoEmails != null)
-        'accepts_promo_emails': acceptsPromoEmails,
-      if (password != null) 'password': password,
+      'username': username,
+      'full_name': fullName,
+      'gender': gender.name,
+      'avatar_asset': resolvedProfilePicture,
+      'phone': phoneNumber,
+      if (bio != null && bio!.trim().isNotEmpty) 'bio': bio!.trim(),
     };
   }
 }

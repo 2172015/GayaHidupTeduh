@@ -89,7 +89,7 @@ class TeduhBottomNav extends StatelessWidget {
                           Text(
                             item.label,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 13,
                               fontWeight: isSelected
                                   ? FontWeight.w600
                                   : FontWeight.w400,

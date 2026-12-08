@@ -6,15 +6,17 @@ import 'package:gaya_hidup_teduh/core/utils/form_validator.dart';
 
 import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
+import '../../services/auth_service.dart';
 import '../../widgets/dialogs/teduh_loading_overlay.dart';
 import '../../widgets/display/teduh_logo.dart';
 import '../../widgets/layout/teduh_scaffold.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
-import '../home/client/home_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final AuthService? authService;
+
+  const LoginScreen({super.key, this.authService});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -24,9 +26,16 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  late final AuthService _authService;
 
   bool _isLoading = false;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _authService = widget.authService ?? SupabaseAuthService();
+  }
 
   @override
   void dispose() {
@@ -38,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final username = _usernameController.text.trim();
+    final identifier = _usernameController.text.trim();
     final password = _passwordController.text;
 
     setState(() {
@@ -46,27 +55,15 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = null;
     });
 
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
-
-    if (username == 'User' && password == '123456') {
-      AppNavigator.setActiveUser(fullname: username);
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute<void>(
-          builder: (context) => HomeScreen(fullname: username),
-        ),
-      );
-    } else if (username.toLowerCase() == 'counselor' && password == '123456') {
-      AppNavigator.setActiveCounselor(
-        counselorId: 'c2',
-        fullname: 'Clara Elson, Psikolog',
-      );
-      AppNavigator.toCounselorDashboard(context);
-    } else {
+    try {
+      final user = await _authService.login(identifier, password);
+      if (!mounted) return;
+      AppNavigator.routeByRole(context, user);
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Username/Email atau kata sandi salah. (Demo: User / counselor | 123456)';
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
       });
     }
   }

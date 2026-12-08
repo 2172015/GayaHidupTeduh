@@ -361,7 +361,8 @@ class _CreateSchedulePresetScreenState
         e.conflicts,
         savedNonConflicting: savedNonConflicting,
       );
-      if (!shouldOverwrite || !mounted) {
+      if (!mounted) return;
+      if (!shouldOverwrite) {
         if (savedNonConflicting) {
           Navigator.pop(context, true);
         }

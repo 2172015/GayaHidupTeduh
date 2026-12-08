@@ -17,7 +17,6 @@ import '../../widgets/layout/teduh_scaffold.dart';
 import '../../widgets/inputs/password_strength_checklist.dart';
 import '../../widgets/inputs/teduh_phone_field.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
-import '../home/client/home_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   final AuthService? authService;
@@ -49,6 +48,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  String? _errorMessage;
   String _selectedCountryCode = '+62';
   UserGender _selectedGender = UserGender.preferNotToSay;
 
@@ -61,7 +61,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   void initState() {
     super.initState();
-    _authService = widget.authService ?? MockAuthService();
+    _authService = widget.authService ?? SupabaseAuthService();
     _fullNameController.addListener(_onFieldChanged);
     _usernameController.addListener(_onFieldChanged);
     _emailController.addListener(_onFieldChanged);
@@ -109,6 +109,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() {
       _showConsentError = false;
+      _errorMessage = null;
       _isLoading = true;
     });
 
@@ -122,23 +123,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
       gender: _selectedGender,
       profilePicture: UserProfile.defaultAvatarForGender(_selectedGender),
+      acceptsPromoEmails: _agreedToPromoEmails,
       password: _clampRaw(_passwordController.text, _maxPasswordLength),
       createdAt: DateTime.now(),
     );
 
-    // Catatan integrasi backend: nilai `_agreedToPromoEmails` siap dikirim
-    // bersama payload pendaftaran ke Laravel saat endpoint tersedia.
-    final registeredUser = await _authService.register(draftUser);
-    if (!mounted) return;
-
-    AppNavigator.setActiveUser(fullname: registeredUser.fullName);
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute<void>(
-        builder: (context) => HomeScreen(fullname: registeredUser.fullName),
-      ),
-      (route) => false,
-    );
+    try {
+      final registeredUser = await _authService.register(draftUser);
+      if (!mounted) return;
+      AppNavigator.routeByRole(context, registeredUser);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
   }
 
   Widget _buildFieldLabel(TextTheme textTheme, String text) {
@@ -495,6 +495,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                           ),
                         ),
+                      ),
+                    ],
+
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _errorMessage!,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: AppColors.errorRed,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
                       ),
                     ],
 

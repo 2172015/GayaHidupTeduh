@@ -60,16 +60,16 @@ class DiaryItemSection extends DefaultSection {
         const SizedBox(height: 6),
 
         // Baris 2: Waktu Pembaruan Terakhir
-        Text(
-          'Last update: ${diary.formattedUpdatedDate}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.bodySmall?.copyWith(
-            fontWeight: FontWeight.w500,
-            color: AppColors.mutedText,
-          ),
-        ),
-        const SizedBox(height: 12),
+        // Text(
+        //   'Last update: ${diary.formattedUpdatedDate}',
+        //   maxLines: 1,
+        //   overflow: TextOverflow.ellipsis,
+        //   style: textTheme.bodySmall?.copyWith(
+        //     fontWeight: FontWeight.w500,
+        //     color: AppColors.mutedText,
+        //   ),
+        // ),
+        // const SizedBox(height: 12),
 
         // Baris 3: Pill Status Aspek (<= 5 tersebar penuh, > 5 scroll horizontal)
         _buildAspectChipsRow(details),

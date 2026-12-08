@@ -204,7 +204,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       isDestructive: true,
     );
     if (confirmed && mounted) {
-      AppNavigator.toLogin(context);
+      AppNavigator.logout(context);
     }
   }
 

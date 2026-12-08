@@ -9,6 +9,8 @@ import 'package:gaya_hidup_teduh/services/mood_service.dart';
 import '../../models/counseling/counselor_detail.dart';
 import '../../models/mood/mood_record.dart';
 import '../../models/user/user_profile.dart';
+import '../../models/user/user_model.dart';
+import '../../services/auth_service.dart';
 import '../../screens/auth/login_screen.dart';
 import '../../screens/auth/register_screen.dart';
 import '../../screens/profile/counselor/counselor_account_screen.dart';
@@ -22,6 +24,9 @@ import '../../screens/mood/client/mood_tracker_screen.dart';
 
 class AppNavigator {
   AppNavigator._();
+
+  static UserModel? _currentUser;
+  static UserModel? get currentUser => _currentUser;
 
   static String _currentFullname = 'User';
   static String _currentUserId = '278392';
@@ -40,6 +45,76 @@ class AppNavigator {
       _currentFullname = fullname.trim();
     }
     _currentUserId = userId;
+  }
+
+  static void setActiveSession(UserModel user) {
+    _currentUser = user;
+    _currentUserId = user.id;
+    _currentFullname = user.fullName.trim().isNotEmpty
+        ? user.fullName.trim()
+        : user.username;
+    if (user.role.isCounselor) {
+      _currentCounselorId = user.id;
+    }
+  }
+
+  static void clearSession() {
+    _currentUser = null;
+    _currentUserId = '';
+    _currentFullname = 'User';
+    _currentCounselorId = '';
+  }
+
+  /// Arahkan user otomatis sesuai role (`client`, `counselor`, `admin`)
+  static void routeByRole(BuildContext context, UserModel user) {
+    setActiveSession(user);
+
+    if (user.role.isCounselor) {
+      toCounselorDashboard(context);
+      return;
+    }
+
+    if (user.role.isAdmin) {
+      // Sementara sebelum AdminDashboardScreen dibuat
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Dashboard Admin')),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Login Admin berhasil: ${user.fullName} (${user.userCode})',
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () => logout(context),
+                    child: const Text('Keluar'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        (route) => false,
+      );
+      return;
+    }
+
+    toHome(context, fullname: user.fullName);
+  }
+
+  static Future<void> logout(
+    BuildContext context, {
+    AuthService? authService,
+  }) async {
+    final service = authService ?? SupabaseAuthService();
+    await service.logout();
+    clearSession();
+    if (!context.mounted) return;
+    toLogin(context);
   }
 
   /// Handler terpusat untuk TeduhBottomNav di semua halaman utama
