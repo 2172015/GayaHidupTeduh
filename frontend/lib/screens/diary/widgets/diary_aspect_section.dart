@@ -3,29 +3,19 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/diary/diary_aspect.dart';
 import '../../../widgets/sections/default_section.dart';
 
 /// Bagian pertanyaan satu [DiaryAspect] beserta area refleksinya pada
-/// [DiaryFormScreen] (`isReadOnly: false`) maupun [DiaryDetailScreen] (`isReadOnly: true`).
+/// [DiaryScreen] / [DiaryFormScreen] (`isReadOnly: false`) maupun [DiaryDetailScreen] (`isReadOnly: true`).
 class DiaryAspectSection extends DefaultSection {
-  /// Metadata aspek ([DiaryAspect]) yang ditampilkan.
   final DiaryAspect aspect;
-
-  /// Controller teks untuk mode penyuntingan (`isReadOnly: false`).
   final TextEditingController? controller;
-
-  /// Teks refleksi tersimpan untuk mode baca (`isReadOnly: true`).
   final String? readOnlyText;
-
-  /// Menentukan apakah section berada dalam mode baca saja (`true`) atau input (`false`).
   final bool isReadOnly;
-
-  /// Penanda apakah aspek sudah memiliki isi teks (untuk sorotan lencana ikon di form).
   final bool isFilled;
-
-  /// Override batas maksimal karakter (default mengikuti [DiaryAspect.maxChar]).
   final int? maxChar;
 
   const DiaryAspectSection({
@@ -43,6 +33,18 @@ class DiaryAspectSection extends DefaultSection {
          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
          dividerHorizontalPadding: 0,
        );
+
+  String _resolveQuestion(BuildContext context) {
+    final key = 'diary_q_${aspect.aspectId.toLowerCase()}';
+    final translated = context.tr(key);
+    return translated == key ? aspect.question : translated;
+  }
+
+  String _resolveDescription(BuildContext context) {
+    final key = 'diary_d_${aspect.aspectId.toLowerCase()}';
+    final translated = context.tr(key);
+    return translated == key ? aspect.description : translated;
+  }
 
   @override
   Widget buildSectionBody(BuildContext context) {
@@ -85,7 +87,7 @@ class DiaryAspectSection extends DefaultSection {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Belum ditulis',
+                  context.tr('diary_belum_ditulis'),
                   style: textTheme.labelMedium?.copyWith(
                     fontStyle: FontStyle.italic,
                     color: AppColors.mutedText,
@@ -98,7 +100,6 @@ class DiaryAspectSection extends DefaultSection {
       );
     }
 
-    // Mode Baca (Terisi): judul aspek tetap tegas, hanya teks pertanyaan yang dikecilkan & agak faded
     final questionStyle = isReadOnly
         ? textTheme.labelMedium?.copyWith(
             color: AppColors.bodyText.withValues(alpha: 0.56),
@@ -113,7 +114,7 @@ class DiaryAspectSection extends DefaultSection {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Baris Judul dengan Lencana Ikon Tematik (selalu tegas)
+        // Baris Judul dengan Lencana Ikon Tematik (kategori tetap Bahasa Inggris)
         Row(
           children: [
             AnimatedContainer(
@@ -132,8 +133,8 @@ class DiaryAspectSection extends DefaultSection {
         ),
         const SizedBox(height: 8),
 
-        // Pertanyaan Pemandu
-        Text(aspect.question, style: questionStyle),
+        // Pertanyaan Pemandu (terlokalisasi)
+        Text(_resolveQuestion(context), style: questionStyle),
         SizedBox(height: isReadOnly ? 14 : 12),
 
         // Area Isi Refleksi
@@ -190,7 +191,7 @@ class DiaryAspectSection extends DefaultSection {
                     );
                   },
               decoration: InputDecoration(
-                hintText: aspect.description,
+                hintText: _resolveDescription(context),
                 hintMaxLines: 8,
                 hintStyle: textTheme.bodyMedium?.copyWith(
                   color: AppColors.mutedText.withValues(alpha: 0.85),

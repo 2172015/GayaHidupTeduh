@@ -3,15 +3,15 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_date_formatter.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/diary/diary.dart';
 import '../../../models/diary/diary_detail.dart';
 import '../../../widgets/display/pill.dart';
 import '../../../widgets/sections/default_section.dart';
 
-/// Bagian item halaman cerita selebar layar pada [DiaryScreen] dan [DiaryArchiveScreen].
+/// Bagian item halaman cerita selebar layar pada [DiaryArchiveScreen].
 class DiaryItemSection extends DefaultSection {
-  /// Data halaman [Diary] beserta daftar [DiaryDetail]-nya.
   final Diary diary;
 
   const DiaryItemSection({
@@ -35,7 +35,6 @@ class DiaryItemSection extends DefaultSection {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Baris 1: Judul Cerita (1 baris seragam) & Tanggal Dibuat
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -49,7 +48,10 @@ class DiaryItemSection extends DefaultSection {
             ),
             const SizedBox(width: 12),
             Text(
-              diary.formattedCreatedDate,
+              AppDateFormatter.formatShortDate(
+                diary.createdAt,
+                context: context,
+              ),
               style: textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w500,
                 color: AppColors.forestGreen,
@@ -57,21 +59,7 @@ class DiaryItemSection extends DefaultSection {
             ),
           ],
         ),
-        const SizedBox(height: 6),
-
-        // Baris 2: Waktu Pembaruan Terakhir
-        // Text(
-        //   'Last update: ${diary.formattedUpdatedDate}',
-        //   maxLines: 1,
-        //   overflow: TextOverflow.ellipsis,
-        //   style: textTheme.bodySmall?.copyWith(
-        //     fontWeight: FontWeight.w500,
-        //     color: AppColors.mutedText,
-        //   ),
-        // ),
-        // const SizedBox(height: 12),
-
-        // Baris 3: Pill Status Aspek (<= 5 tersebar penuh, > 5 scroll horizontal)
+        const SizedBox(height: 8),
         _buildAspectChipsRow(details),
       ],
     );

@@ -1,41 +1,26 @@
-/// Halaman utama daftar diary pada fitur Me & My Everyday Story.
+/// Halaman utama Diary pada fitur Me & My Everyday Story (fokus buat & edit diary hari ini).
 library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/diary/diary.dart';
+import '../../../models/diary/diary_aspect.dart';
 import '../../../services/diary_service.dart';
-import '../../../widgets/inputs/search_filter_bar.dart';
+import '../../../widgets/dialogs/teduh_loading_overlay.dart';
+import '../../../widgets/display/pill.dart';
 import '../../../widgets/layout/teduh_scaffold.dart';
 import '../../../widgets/layout/teduh_scroll_header.dart';
 import '../../../widgets/navigation/bottom_navigation_bar.dart';
-import '../../../widgets/sections/default_hero_section.dart';
+import '../widgets/diary_aspect_section.dart';
 import 'diary_archive_screen.dart';
-import '../diary_detail_screen.dart';
-import 'diary_form_screen.dart';
-import '../widgets/diary_item_section.dart';
 
-class _NoStretchScrollBehavior extends ScrollBehavior {
-  const _NoStretchScrollBehavior();
-
-  @override
-  Widget buildOverscrollIndicator(
-    BuildContext context,
-    Widget child,
-    ScrollableDetails details,
-  ) {
-    return child;
-  }
-}
-
-/// Layar tab kedua yang menampilkan daftar halaman cerita pada bulan berjalan.
+/// Layar tab kedua yang langsung berfokus pada pembuatan atau penyuntingan
+/// diary hari ini, dengan tombol Arsip & Simpan yang selalu mudah diakses di header.
 class DiaryScreen extends StatefulWidget {
-  /// ID pengguna aktif.
   final String userId;
-
-  /// Layanan data diary.
   final DiaryService? diaryService;
 
   const DiaryScreen({super.key, this.userId = '278392', this.diaryService});
@@ -45,24 +30,35 @@ class DiaryScreen extends StatefulWidget {
 }
 
 class _DiaryScreenState extends State<DiaryScreen> {
-  static const double _collapseDistance = 175.0;
+  static const int _maxTitleLength = 80;
+  static const double _collapseDistance = 135.0;
 
   late final DiaryService _diaryService;
   final ScrollController _scrollController = ScrollController();
-  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _titleController = TextEditingController();
+  final Map<String, TextEditingController> _aspectControllers = {};
+  final Set<String> _filledAspectIds = {};
 
-  List<Diary> _currentMonthDiaries = [];
-  int _archivedCount = 0;
-  String _searchQuery = '';
+  // Snapshot tersimpan terakhir untuk mendeteksi perubahan belum tersimpan
+  String _savedTitleSnapshot = '';
+  Map<String, String> _savedContentsSnapshot = {};
+
+  Diary? _todayDiary;
+  List<DiaryAspect> _aspects = [];
   double _scrollProgress = 0.0;
   bool _isLoading = true;
+  bool _isSaving = false;
+  bool _hasUnsavedChanges = false;
+
+  bool get _isEditingToday => _todayDiary != null;
 
   @override
   void initState() {
     super.initState();
-    _diaryService = widget.diaryService ?? MockDiaryService();
+    _diaryService = widget.diaryService ?? SupabaseDiaryService();
     _scrollController.addListener(_onScroll);
-    _loadDiaries();
+    _titleController.addListener(_onTitleChanged);
+    _loadTodayDiary();
   }
 
   void _onScroll() {
@@ -76,49 +72,141 @@ class _DiaryScreenState extends State<DiaryScreen> {
     }
   }
 
+  void _onTitleChanged() {
+    final dirtyChanged = _recalculateDirtyFlag();
+    if (dirtyChanged || _scrollProgress > 0.2) {
+      if (mounted) setState(() {});
+    }
+  }
+
+  bool _computeIsDirty() {
+    if (_titleController.text.trim() != _savedTitleSnapshot) {
+      return true;
+    }
+    for (final aspect in _aspects) {
+      final current = _aspectControllers[aspect.aspectId]?.text.trim() ?? '';
+      final saved = _savedContentsSnapshot[aspect.aspectId] ?? '';
+      if (current != saved) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _recalculateDirtyFlag() {
+    final nextDirty = _computeIsDirty();
+    if (nextDirty != _hasUnsavedChanges) {
+      _hasUnsavedChanges = nextDirty;
+      return true;
+    }
+    return false;
+  }
+
+  void _captureSavedSnapshot() {
+    _savedTitleSnapshot = _titleController.text.trim();
+    _savedContentsSnapshot = {
+      for (final aspect in _aspects)
+        aspect.aspectId: _aspectControllers[aspect.aspectId]?.text.trim() ?? '',
+    };
+    _hasUnsavedChanges = false;
+  }
+
+  bool _isSameDay(DateTime a, DateTime b) {
+    final localA = a.toLocal();
+    final localB = b.toLocal();
+    return localA.year == localB.year &&
+        localA.month == localB.month &&
+        localA.day == localB.day;
+  }
+
+  void _clearAspectControllers() {
+    for (final ctrl in _aspectControllers.values) {
+      ctrl.dispose();
+    }
+    _aspectControllers.clear();
+    _filledAspectIds.clear();
+  }
+
+  void _attachAspectListener(
+    String aspectId,
+    TextEditingController controller,
+  ) {
+    if (controller.text.trim().isNotEmpty) {
+      _filledAspectIds.add(aspectId);
+    }
+    controller.addListener(() {
+      final hasText = controller.text.trim().isNotEmpty;
+      final wasFilled = _filledAspectIds.contains(aspectId);
+      final dirtyChanged = _recalculateDirtyFlag();
+
+      if ((hasText != wasFilled || dirtyChanged) && mounted) {
+        setState(() {
+          if (hasText) {
+            _filledAspectIds.add(aspectId);
+          } else {
+            _filledAspectIds.remove(aspectId);
+          }
+        });
+      }
+    });
+  }
+
+  Future<void> _loadTodayDiary() async {
+    setState(() => _isLoading = true);
+
+    try {
+      final now = DateTime.now();
+      final allDiaries = await _diaryService.getDiaries(widget.userId);
+      final todayMatches =
+          allDiaries.where((d) => _isSameDay(d.createdAt, now)).toList()
+            ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+      final existingToday = todayMatches.firstOrNull;
+      final loadedAspects = existingToday != null
+          ? existingToday.details.map((d) => d.aspect).toList()
+          : await _diaryService.getFormAspects();
+
+      if (!mounted) return;
+
+      _clearAspectControllers();
+
+      if (existingToday != null) {
+        _titleController.text = existingToday.title;
+        for (final detail in existingToday.details) {
+          final ctrl = TextEditingController(text: detail.content ?? '');
+          _aspectControllers[detail.aspectId] = ctrl;
+          _attachAspectListener(detail.aspectId, ctrl);
+        }
+      } else {
+        _titleController.clear();
+        for (final aspect in loadedAspects) {
+          final ctrl = TextEditingController();
+          _aspectControllers[aspect.aspectId] = ctrl;
+          _attachAspectListener(aspect.aspectId, ctrl);
+        }
+      }
+
+      setState(() {
+        _todayDiary = existingToday;
+        _aspects = loadedAspects;
+        _captureSavedSnapshot();
+        _isLoading = false;
+      });
+    } catch (e) {
+      debugPrint('DiaryScreen load error: $e');
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
+  }
+
   @override
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
-    _searchController.dispose();
+    _titleController.removeListener(_onTitleChanged);
+    _titleController.dispose();
+    _clearAspectControllers();
     super.dispose();
-  }
-
-  Future<void> _loadDiaries({bool showFullLoader = true}) async {
-    if (showFullLoader) {
-      setState(() => _isLoading = true);
-    }
-    final allDiaries = await _diaryService.getDiaries(widget.userId);
-
-    final thisMonth = allDiaries.where((d) => d.isCurrentMonth).toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    final archivedTotal = allDiaries.where((d) => !d.isCurrentMonth).length;
-
-    if (!mounted) return;
-    setState(() {
-      _currentMonthDiaries = thisMonth;
-      _archivedCount = archivedTotal;
-      _isLoading = false;
-    });
-  }
-
-  List<Diary> get _filteredDiaries {
-    final query = _searchQuery.trim().toLowerCase();
-    if (query.isEmpty) return _currentMonthDiaries;
-    return _currentMonthDiaries
-        .where((d) => d.title.toLowerCase().contains(query))
-        .toList();
-  }
-
-  Future<void> _openCreatePage() async {
-    final created = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(
-        builder: (_) =>
-            DiaryFormScreen(userId: widget.userId, diaryService: _diaryService),
-      ),
-    );
-    if (created == true) _loadDiaries(showFullLoader: false);
   }
 
   Future<void> _openArchivePage() async {
@@ -131,107 +219,407 @@ class _DiaryScreenState extends State<DiaryScreen> {
         ),
       ),
     );
-    if (changed == true) _loadDiaries(showFullLoader: false);
+    if (changed == true) {
+      await _loadTodayDiary();
+    }
   }
 
-  Future<void> _openDetailPage(Diary diary) async {
-    final changed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(
-        builder: (_) =>
-            DiaryDetailScreen(diary: diary, diaryService: _diaryService),
+  Future<void> _saveDiary() async {
+    FocusScope.of(context).unfocus();
+
+    if (_isEditingToday && !_todayDiary!.canEdit) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('diary_galat_batas_edit')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+      return;
+    }
+
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('diary_galat_judul_kosong')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
+    try {
+      if (_isEditingToday) {
+        final now = DateTime.now();
+        final existing = _todayDiary!;
+        final updatedDetails = existing.details.map((detail) {
+          final rawText = _aspectControllers[detail.aspectId]?.text.trim();
+          final isEmptyText = rawText == null || rawText.isEmpty;
+          return detail.copyWith(
+            content: isEmptyText ? null : rawText,
+            clearContent: isEmptyText,
+            updatedAt: now,
+          );
+        }).toList();
+
+        final updated = await _diaryService.updateDiary(
+          existing.copyWith(
+            title: title,
+            details: updatedDetails,
+            updatedAt: now,
+          ),
+        );
+        if (!mounted) return;
+        setState(() {
+          _todayDiary = updated;
+          _captureSavedSnapshot();
+          _isSaving = false;
+        });
+      } else {
+        final contentMap = <String, String>{
+          for (final aspect in _aspects)
+            aspect.aspectId: _aspectControllers[aspect.aspectId]?.text ?? '',
+        };
+
+        final created = await _diaryService.createDiary(
+          userId: widget.userId,
+          title: title,
+          aspects: _aspects,
+          aspectContents: contentMap,
+        );
+        if (!mounted) return;
+        setState(() {
+          _todayDiary = created;
+          _captureSavedSnapshot();
+          _isSaving = false;
+        });
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('diary_sukses_simpan')),
+          backgroundColor: AppColors.forestGreen,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+    }
+  }
+
+  Widget _buildUnfilledAspectsRow(List<DiaryAspect> unfilledAspects) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: List.generate(unfilledAspects.length, (index) {
+          final aspect = unfilledAspects[index];
+          return Padding(
+            padding: EdgeInsets.only(
+              right: index == unfilledAspects.length - 1 ? 0 : 6,
+            ),
+            child: Pill(
+              label: aspect.shortLabel,
+              backgroundColor: AppColors.pureWhite.withValues(alpha: 0.14),
+              foregroundColor: AppColors.pureWhite,
+              borderColor: AppColors.pureWhite.withValues(alpha: 0.25),
+              borderRadius: 12,
+              fontSize: 11,
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            ),
+          );
+        }),
       ),
     );
-    if (changed == true) _loadDiaries(showFullLoader: false);
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final filtered = _filteredDiaries;
+    final modeHeadline = context.tr(
+      _isEditingToday ? 'diary_judul_edit' : 'diary_judul_baru',
+    );
+    final collapsedTitle = _titleController.text.trim().isEmpty
+        ? modeHeadline
+        : _titleController.text.trim();
+    final unfilledAspects = _aspects
+        .where((aspect) => !_filledAspectIds.contains(aspect.aspectId))
+        .toList();
 
-    return TeduhScaffold(
-      useGradient: false,
-      safeAreaTop: false,
-      bottomNavigationBar: TeduhBottomNav(
-        currentIndex: 1,
-        onTap: (index) => AppNavigator.onBottomNavTapped(
-          context,
-          currentIndex: 1,
-          targetIndex: index,
-        ),
+    final showHeaderSave = !_isLoading && _aspects.isNotEmpty;
+    final isSaveReady = !_isEditingToday || _hasUnsavedChanges;
+
+    return TeduhLoadingOverlay(
+      isLoading: _isSaving,
+      message: context.tr(
+        _isEditingToday ? 'diary_loading_ubah' : 'diary_loading_simpan',
       ),
-      body: Column(
-        children: [
-          // Header Forest Green
-          TeduhScrollHeader(
-            title: 'Me & My Everyday Story',
-            scrollProgress: _scrollProgress,
-            initialBackgroundColor: AppColors.forestGreen,
-            scrolledBackgroundColor: AppColors.forestGreen,
-            actions: [
-              TeduhHeaderCircleButton(
-                icon: Icons.add_rounded,
-                iconColor: AppColors.forestGreen,
-                backgroundColor: AppColors.sageGreen,
-                tooltip: 'New Page',
-                iconSize: 22,
-                onPressed: _openCreatePage,
-              ),
-            ],
+      child: TeduhScaffold(
+        useGradient: false,
+        safeAreaTop: false,
+        bottomNavigationBar: TeduhBottomNav(
+          currentIndex: 1,
+          onTap: (index) => AppNavigator.onBottomNavTapped(
+            context,
+            currentIndex: 1,
+            targetIndex: index,
           ),
-
-          // Konten Utama Scrollable dengan Pull-to-Refresh
-          Expanded(
-            child: Stack(
-              children: [
-                // Latar belakang cadangan agar area tarik atas tetap forestGreen & bawah warmIvory
-                Column(
-                  children: [
-                    Container(height: 240, color: AppColors.forestGreen),
-                    Expanded(child: Container(color: AppColors.warmIvory)),
-                  ],
+        ),
+        body: Column(
+          children: [
+            TeduhScrollHeader(
+              title: collapsedTitle,
+              scrollProgress: _scrollProgress,
+              initialBackgroundColor: AppColors.forestGreen,
+              scrolledBackgroundColor: AppColors.forestGreen,
+              fadeActionsWithScroll: false,
+              actions: [
+                Pill(
+                  icon: Icons.archive_outlined,
+                  label: context.tr('diary_tombol_arsip'),
+                  backgroundColor: AppColors.pureWhite.withValues(alpha: 0.16),
+                  foregroundColor: AppColors.pureWhite,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  onTap: _openArchivePage,
                 ),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    return ScrollConfiguration(
-                      behavior: const _NoStretchScrollBehavior(),
-                      child: RefreshIndicator(
-                        color: AppColors.forestGreen,
-                        backgroundColor: AppColors.warmIvory,
-                        displacement: 24,
-                        onRefresh: () => _loadDiaries(showFullLoader: false),
-                        child: CustomScrollView(
+                if (showHeaderSave)
+                  Pill(
+                    icon: isSaveReady
+                        ? Icons.check_rounded
+                        : Icons.cloud_done_outlined,
+                    label: context.tr(
+                      isSaveReady
+                          ? 'diary_tombol_simpan_ringkas'
+                          : 'diary_status_tersimpan',
+                    ),
+                    backgroundColor: isSaveReady
+                        ? AppColors.sageGreen
+                        : AppColors.pureWhite.withValues(alpha: 0.12),
+                    foregroundColor: isSaveReady
+                        ? AppColors.forestGreen
+                        : AppColors.softMint,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    animate: true,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    onTap: (_isSaving || !isSaveReady) ? null : _saveDiary,
+                  ),
+              ],
+            ),
+
+            Expanded(
+              child: _isLoading
+                  ? const ColoredBox(
+                      color: AppColors.warmIvory,
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.forestGreen,
+                        ),
+                      ),
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        return CustomScrollView(
                           controller: _scrollController,
-                          physics: const AlwaysScrollableScrollPhysics(
-                            parent: ClampingScrollPhysics(),
-                          ),
+                          physics: const ClampingScrollPhysics(),
                           slivers: [
-                            // Zona 1 (Forest Green): Hero Section Seragam dengan Tombol New Page
+                            // Zona 1 (Forest Green): New/Edit Diary, Page Title & Aspek Belum Terisi
                             SliverToBoxAdapter(
                               child: ColoredBox(
                                 color: AppColors.forestGreen,
                                 child: TeduhScrollFadeSection(
                                   scrollProgress: _scrollProgress,
-                                  child: DefaultHeroSection(
-                                    backgroundColor: AppColors.forestGreen,
-                                    title: 'Me & My Everyday Story',
-                                    titleStyle: textTheme.displaySmall,
-                                    subtitle: 'Setiap cerita membimbingmu\nmelalui 5 aspek kehidupan',
-                                    extraContent: SizedBox(
-                                      width: double.infinity,
-                                      height: 46,
-                                      child: ElevatedButton(
-                                        onPressed: _openCreatePage,
-                                        child: const Text('New Page'),
-                                      ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      24,
+                                      4,
+                                      24,
+                                      22,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          modeHeadline,
+                                          style: textTheme.headlineMedium
+                                              ?.copyWith(
+                                                color: AppColors.pureWhite,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Theme(
+                                          data: Theme.of(context).copyWith(
+                                            textSelectionTheme:
+                                                TextSelectionThemeData(
+                                                  cursorColor:
+                                                      AppColors.sageGreen,
+                                                  selectionHandleColor:
+                                                      AppColors.sageGreen,
+                                                  selectionColor: AppColors
+                                                      .sageGreen
+                                                      .withValues(alpha: 0.35),
+                                                ),
+                                          ),
+                                          child: TextField(
+                                            controller: _titleController,
+                                            maxLength: _maxTitleLength,
+                                            cursorColor: AppColors.sageGreen,
+                                            textCapitalization:
+                                                TextCapitalization.sentences,
+                                            style: textTheme.titleMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w500,
+                                                  color: AppColors.pureWhite,
+                                                ),
+                                            buildCounter:
+                                                (
+                                                  context, {
+                                                  required currentLength,
+                                                  required isFocused,
+                                                  required maxLength,
+                                                }) {
+                                                  final limit =
+                                                      maxLength ??
+                                                      _maxTitleLength;
+                                                  final isNearLimit =
+                                                      currentLength >=
+                                                      (limit * 0.9);
+                                                  return Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          top: 4,
+                                                        ),
+                                                    child: Align(
+                                                      alignment:
+                                                          Alignment.centerRight,
+                                                      child: Text(
+                                                        '$currentLength/$limit',
+                                                        style: textTheme
+                                                            .labelSmall
+                                                            ?.copyWith(
+                                                              fontWeight:
+                                                                  isNearLimit
+                                                                  ? FontWeight
+                                                                        .w600
+                                                                  : FontWeight
+                                                                        .w400,
+                                                              color: isNearLimit
+                                                                  ? const Color(
+                                                                      0xFFFFB4AB,
+                                                                    )
+                                                                  : AppColors
+                                                                        .pureWhite
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.7,
+                                                                        ),
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
+                                            decoration: InputDecoration(
+                                              hintText: context.tr(
+                                                'diary_hint_judul',
+                                              ),
+                                              hintStyle: textTheme.titleMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w400,
+                                                    color: AppColors.pureWhite
+                                                        .withValues(
+                                                          alpha: 0.45,
+                                                        ),
+                                                  ),
+                                              filled: false,
+                                              contentPadding:
+                                                  const EdgeInsets.only(
+                                                    bottom: 8,
+                                                  ),
+                                              border: UnderlineInputBorder(
+                                                borderSide: BorderSide(
+                                                  color: AppColors.pureWhite
+                                                      .withValues(alpha: 0.35),
+                                                ),
+                                              ),
+                                              enabledBorder:
+                                                  UnderlineInputBorder(
+                                                    borderSide: BorderSide(
+                                                      color: AppColors.pureWhite
+                                                          .withValues(
+                                                            alpha: 0.35,
+                                                          ),
+                                                    ),
+                                                  ),
+                                              focusedBorder:
+                                                  const UnderlineInputBorder(
+                                                    borderSide: BorderSide(
+                                                      color:
+                                                          AppColors.sageGreen,
+                                                      width: 1.6,
+                                                    ),
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+
+                                        if (unfilledAspects.isNotEmpty) ...[
+                                          Text(
+                                            context.tr(
+                                              'diary_aspek_belum_terisi',
+                                            ),
+                                            style: textTheme.labelMedium
+                                                ?.copyWith(
+                                                  color: AppColors.offWhite
+                                                      .withValues(alpha: 0.85),
+                                                ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          _buildUnfilledAspectsRow(
+                                            unfilledAspects,
+                                          ),
+                                        ] else if (_aspects.isNotEmpty)
+                                          Pill(
+                                            icon: Icons
+                                                .check_circle_outline_rounded,
+                                            label: context.tr(
+                                              'diary_semua_aspek_terisi',
+                                            ),
+                                            backgroundColor:
+                                                AppColors.sageGreen,
+                                            foregroundColor:
+                                                AppColors.forestGreen,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ),
                               ),
                             ),
 
-                            // Zona 2 (Warm Ivory): Search, Arsip, Label Bulan & Daftar Cerita
+                            // Zona 2 (Warm Ivory): Lembar Penulisan Aspek + Tombol Simpan
                             SliverToBoxAdapter(
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(
@@ -240,156 +628,116 @@ class _DiaryScreenState extends State<DiaryScreen> {
                                 child: Container(
                                   width: double.infinity,
                                   color: AppColors.warmIvory,
-                                  padding: const EdgeInsets.only(
-                                    top: 18,
-                                    bottom: 24,
-                                  ),
+                                  padding: const EdgeInsets.only(bottom: 28),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      // Baris Search Bar & Tombol Arsip
-                                      SearchFilterBar(
-                                        controller: _searchController,
-                                        query: _searchQuery,
-                                        hintText: 'Cari cerita...',
-                                        padding: const EdgeInsets.fromLTRB(
-                                          24,
-                                          0,
-                                          24,
-                                          16,
-                                        ),
-                                        onChanged: (value) => setState(
-                                          () => _searchQuery = value,
-                                        ),
-                                        trailing: OutlinedButton.icon(
-                                          onPressed: _openArchivePage,
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor:
-                                                AppColors.forestGreen,
-                                            backgroundColor:
-                                                AppColors.pureWhite,
-                                            minimumSize: const Size(0, 46),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 14,
-                                              vertical: 11,
-                                            ),
-                                            side: BorderSide(
-                                              color: AppColors.forestGreen
-                                                  .withValues(alpha: 0.25),
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(18),
-                                            ),
-                                          ),
-                                          icon: const Icon(
-                                            Icons.archive_outlined,
-                                            size: 18,
-                                          ),
-                                          label: Text(
-                                            _archivedCount > 0
-                                                ? 'Arsip ($_archivedCount)'
-                                                : 'Arsip',
-                                            style: textTheme.bodyMedium
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w600,
-                                                  color: AppColors.forestGreen,
+                                    children: _aspects.isEmpty
+                                        ? [
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                    24,
+                                                    48,
+                                                    24,
+                                                    24,
+                                                  ),
+                                              child: Center(
+                                                child: Column(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(
+                                                      Icons
+                                                          .auto_stories_outlined,
+                                                      size: 40,
+                                                      color:
+                                                          AppColors.forestGreen,
+                                                    ),
+                                                    const SizedBox(height: 12),
+                                                    Text(
+                                                      context.tr(
+                                                        'diary_aspek_gagal_muat',
+                                                      ),
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      style:
+                                                          textTheme.titleMedium,
+                                                    ),
+                                                    const SizedBox(height: 12),
+                                                    OutlinedButton.icon(
+                                                      onPressed:
+                                                          _loadTodayDiary,
+                                                      icon: const Icon(
+                                                        Icons.refresh_rounded,
+                                                        size: 18,
+                                                      ),
+                                                      label: Text(
+                                                        context.tr(
+                                                          'umum_muat_ulang',
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
-                                          ),
-                                        ),
-                                      ),
-
-                                      // Label Bulan Berjalan (di luar Hero Section)
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          24,
-                                          0,
-                                          24,
-                                          10,
-                                        ),
-                                        child: Text(
-                                          Diary.currentMonthYearLabel,
-                                          style: textTheme.titleMedium,
-                                        ),
-                                      ),
-                                      Divider(
-                                        height: 1,
-                                        thickness: 1,
-                                        color: AppColors.forestGreen.withValues(
-                                          alpha: 0.12,
-                                        ),
-                                      ),
-
-                                      // Daftar Cerita Bulan Ini
-                                      if (_isLoading)
-                                        const Padding(
-                                          padding: EdgeInsets.symmetric(
-                                            vertical: 48,
-                                          ),
-                                          child: Center(
-                                            child: CircularProgressIndicator(
-                                              color: AppColors.forestGreen,
+                                              ),
                                             ),
-                                          ),
-                                        )
-                                      else if (filtered.isEmpty)
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 24,
-                                            vertical: 40,
-                                          ),
-                                          child: Center(
-                                            child: Column(
-                                              children: [
-                                                const Icon(
-                                                  Icons.auto_stories_outlined,
-                                                  size: 42,
-                                                  color: AppColors.forestGreen,
+                                          ]
+                                        : [
+                                            ..._aspects.map((aspect) {
+                                              final isFilled = _filledAspectIds
+                                                  .contains(aspect.aspectId);
+                                              return DiaryAspectSection(
+                                                aspect: aspect,
+                                                isReadOnly: false,
+                                                isFilled: isFilled,
+                                                controller:
+                                                    _aspectControllers[aspect
+                                                        .aspectId],
+                                              );
+                                            }),
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                    24,
+                                                    20,
+                                                    24,
+                                                    4,
+                                                  ),
+                                              child: SizedBox(
+                                                width: double.infinity,
+                                                height: 48,
+                                                child: ElevatedButton(
+                                                  onPressed:
+                                                      (_isSaving ||
+                                                          !isSaveReady)
+                                                      ? null
+                                                      : _saveDiary,
+                                                  child: Text(
+                                                    context.tr(
+                                                      _isEditingToday
+                                                          ? (isSaveReady
+                                                                ? 'diary_tombol_simpan_ubah'
+                                                                : 'diary_status_tersimpan')
+                                                          : 'diary_tombol_simpan',
+                                                    ),
+                                                  ),
                                                 ),
-                                                const SizedBox(height: 12),
-                                                Text(
-                                                  _currentMonthDiaries.isEmpty
-                                                      ? 'Belum ada cerita di ${Diary.currentMonthYearLabel}'
-                                                      : 'Cerita tidak ditemukan',
-                                                  textAlign: TextAlign.center,
-                                                  style: textTheme.titleMedium,
-                                                ),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  _currentMonthDiaries.isEmpty
-                                                      ? 'Ketuk tombol "New Page" di atas untuk menulis hari ini, atau buka "Arsip" untuk cerita bulan sebelumnya.'
-                                                      : 'Coba gunakan kata kunci pencarian lain.',
-                                                  textAlign: TextAlign.center,
-                                                  style: textTheme.bodyMedium,
-                                                ),
-                                              ],
+                                              ),
                                             ),
-                                          ),
-                                        )
-                                      else
-                                        ...filtered.map(
-                                          (diary) => DiaryItemSection(
-                                            diary: diary,
-                                            onTap: () => _openDetailPage(diary),
-                                          ),
-                                        ),
-                                    ],
+                                          ],
                                   ),
                                 ),
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
+                        );
+                      },
+                    ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

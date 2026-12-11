@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/theme/app_colors.dart';
 
 class PasswordStrengthChecklist extends StatelessWidget {
@@ -52,11 +53,20 @@ class PasswordStrengthChecklist extends StatelessWidget {
               spacing: 12,
               runSpacing: 4,
               children: [
-                _buildItem('8+ karakter', text.length >= 8),
-                _buildItem('1 Huruf Kapital', RegExp(r'[A-Z]').hasMatch(text)),
-                _buildItem('1 Angka', RegExp(r'[0-9]').hasMatch(text)),
                 _buildItem(
-                  '1 Simbol',
+                  context.tr('sandi_syarat_panjang'),
+                  text.length >= 8,
+                ),
+                _buildItem(
+                  context.tr('sandi_syarat_kapital'),
+                  RegExp(r'[A-Z]').hasMatch(text),
+                ),
+                _buildItem(
+                  context.tr('sandi_syarat_angka'),
+                  RegExp(r'[0-9]').hasMatch(text),
+                ),
+                _buildItem(
+                  context.tr('sandi_syarat_simbol'),
                   RegExp(r'[!@#\$%^&*(),.?":{}|<>_\-]').hasMatch(text),
                 ),
               ],

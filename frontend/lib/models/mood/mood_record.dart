@@ -5,40 +5,28 @@ import 'mood_detail.dart';
 import 'mood_dimension.dart';
 import 'mood_level.dart';
 
-/// Merepresentasikan satu catatan check-in mood harian milik pengguna beserta
-/// seluruh rincian skor per dimensi ([details]).
 class MoodRecord {
-  /// Pengenal unik catatan check-in (Primary Key).
+  /// Primary Key dari tabel `mood_records` (raw ISO string `created_at` di Supabase).
   final String moodId;
-
-  /// Foreign Key ID pengguna pemilik catatan.
   final String userId;
-
-  /// Tanggal kalender lokal pelaksanaan check-in.
   final DateTime date;
-
-  /// Daftar relasi skor tiap dimensi emosi ([MoodDetail]).
+  final String? aiSummary;
   final List<MoodDetail> details;
-
-  /// Waktu catatan dibuat.
   final DateTime createdAt;
-
-  /// Waktu catatan diperbarui.
   final DateTime updatedAt;
 
   const MoodRecord({
     required this.moodId,
     required this.userId,
     required this.date,
+    this.aiSummary,
     required this.details,
     required this.createdAt,
     required this.updatedAt,
   });
 
-  /// Batas skor maksimal pada catatan ini (default `5`).
   int get maxScore => details.isEmpty ? 5 : details.first.dimension.maxScore;
 
-  /// Mengambil skor untuk [dimensionId] tertentu (default `3`).
   int scoreFor(String dimensionId) {
     for (final detail in details) {
       if (detail.dimensionId == dimensionId) return detail.score;
@@ -46,8 +34,6 @@ class MoodRecord {
     return 3;
   }
 
-  /// Daftar [details] yang diurutkan mengikuti [MoodDimension.historyOrderIds],
-  /// tetap menyertakan dimensi tambahan lain jika ada di masa depan.
   List<MoodDetail> get orderedDetails {
     final orderIndex = {
       for (int i = 0; i < MoodDimension.historyOrderIds.length; i++)
@@ -57,12 +43,12 @@ class MoodRecord {
       ..sort((a, b) {
         final idxA = orderIndex[a.dimensionId] ?? 999;
         final idxB = orderIndex[b.dimensionId] ?? 999;
-        return idxA.compareTo(idxB);
+        if (idxA != idxB) return idxA.compareTo(idxB);
+        return a.dimensionId.compareTo(b.dimensionId);
       });
     return sorted;
   }
 
-  /// Rata-rata keseimbangan seluruh dimensi pada skala `1.0–5.0`.
   double get overallAverage {
     if (details.isEmpty) return 3.0;
     final dimensions = details.map((d) => d.dimension).toList();
@@ -73,10 +59,8 @@ class MoodRecord {
     );
   }
 
-  /// Klasifikasi [MoodLevel] keseluruhan berdasarkan [overallAverage].
   MoodLevel get overallLevel => MoodLevel.fromScore(overallAverage.round());
 
-  /// Detail dimensi dengan skor intensitas tertinggi pada check-in ini.
   MoodDetail? get dominantDetail {
     if (details.isEmpty) return null;
     MoodDetail highest = orderedDetails.first;
@@ -88,10 +72,8 @@ class MoodRecord {
     return highest;
   }
 
-  /// Tanggal check-in dalam format ringkas Indonesia (contoh: `'29 Nov 2026'`).
   String get formattedDate => formatIndoDate(date);
 
-  /// Memformat [DateTime] menjadi string tanggal ringkas Indonesia.
   static String formatIndoDate(DateTime date) {
     const months = [
       'Jan',
@@ -111,11 +93,11 @@ class MoodRecord {
     return '${local.day} ${months[local.month - 1]} ${local.year}';
   }
 
-  /// Membuat salinan [MoodRecord] dengan pembaruan properti tertentu.
   MoodRecord copyWith({
     String? moodId,
     String? userId,
     DateTime? date,
+    String? aiSummary,
     List<MoodDetail>? details,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -124,41 +106,49 @@ class MoodRecord {
       moodId: moodId ?? this.moodId,
       userId: userId ?? this.userId,
       date: date ?? this.date,
+      aiSummary: aiSummary ?? this.aiSummary,
       details: details ?? List<MoodDetail>.from(this.details),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
-  /// Memetakan respons JSON API menjadi objek [MoodRecord].
   factory MoodRecord.fromJson(Map<String, dynamic> json) {
-    final rawDetails = json['details'] as List<dynamic>? ?? [];
+    final rawCreatedAt = json['created_at']?.toString() ?? '';
+    final rawDate = (json['recorded_date'] ?? json['date'] ?? '').toString();
+    final rawDetails =
+        (json['mood_details'] ?? json['details']) as List<dynamic>? ?? [];
+
+    final parsedCreatedAt = rawCreatedAt.isNotEmpty
+        ? DateTime.parse(rawCreatedAt)
+        : DateTime.now();
+
     return MoodRecord(
-      moodId: json['mood_id']?.toString() ?? '',
-      userId: json['user_id']?.toString() ?? '',
-      date: DateTime.parse(json['date'].toString()),
+      moodId:
+          json['mood_id']?.toString() ??
+          (rawCreatedAt.isNotEmpty
+              ? rawCreatedAt
+              : parsedCreatedAt.toIso8601String()),
+      userId: (json['profile_id'] ?? json['user_id'] ?? '').toString(),
+      date: rawDate.isNotEmpty ? DateTime.parse(rawDate) : parsedCreatedAt,
+      aiSummary: json['ai_summary']?.toString(),
       details: rawDetails
           .whereType<Map<String, dynamic>>()
           .map(MoodDetail.fromJson)
           .toList(),
-      createdAt: json['created_at'] != null
-          ? DateTime.parse(json['created_at'].toString())
-          : DateTime.now(),
+      createdAt: parsedCreatedAt,
       updatedAt: json['updated_at'] != null
           ? DateTime.parse(json['updated_at'].toString())
-          : DateTime.now(),
+          : parsedCreatedAt,
     );
   }
 
-  /// Mengonversi objek [MoodRecord] beserta daftar [details] menjadi format JSON.
   Map<String, dynamic> toJson() {
     return {
-      'mood_id': moodId,
-      'user_id': userId,
-      'date': date.toIso8601String().split('T').first,
-      'details': details.map((d) => d.toJson()).toList(),
-      'created_at': createdAt.toIso8601String(),
-      'updated_at': updatedAt.toIso8601String(),
+      'created_at': moodId,
+      'profile_id': userId,
+      'recorded_date': date.toIso8601String().split('T').first,
+      'ai_summary': aiSummary,
     };
   }
 }

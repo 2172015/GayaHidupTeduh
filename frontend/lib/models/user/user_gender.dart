@@ -1,9 +1,13 @@
+import '../../core/l10n/app_i18n.dart';
+
 enum UserGender {
-  male(label: 'Laki-laki'),
-  female(label: 'Perempuan'),
-  preferNotToSay(label: 'Tidak ingin mencantumkan');
+  male(labelKey: 'gender_laki_laki'),
+  female(labelKey: 'gender_perempuan'),
+  preferNotToSay(labelKey: 'gender_tidak_mencantumkan');
 
-  final String label;
+  final String labelKey;
 
-  const UserGender({required this.label});
+  const UserGender({required this.labelKey});
+
+  String get label => AppI18n.t(labelKey);
 }

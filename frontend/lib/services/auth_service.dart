@@ -1,10 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config/supabase_config.dart';
+import '../core/l10n/app_i18n.dart';
+import '../core/l10n/locale_controller.dart';
 import '../models/user/user_model.dart';
 import '../models/user/user_profile.dart';
-
-import 'package:flutter/foundation.dart';
 
 abstract class AuthService {
   Future<UserModel?> getCurrentUser();
@@ -22,14 +23,40 @@ class SupabaseAuthService implements AuthService {
   Future<UserModel?> _fetchUserProfile(User authUser) async {
     final row = await _client
         .from('profiles')
-        .select('*, user_roles(*), counselor_details(*)')
+        .select(
+          '*, user_roles(*), counselor_details(*), user_settings(settings)',
+        )
         .eq('id', authUser.id)
         .isFilter('deleted_at', null)
         .maybeSingle();
 
     if (row == null) return null;
 
-    return UserModel.fromJson({...row, 'email': authUser.email ?? ''});
+    // Sinkronkan preferensi bahasa dari Supabase jika sudah pernah disimpan akun ini
+    final rawSettingsWrap = row['user_settings'];
+    Map<String, dynamic>? settingsMap;
+    if (rawSettingsWrap is Map<String, dynamic>) {
+      final inner = rawSettingsWrap['settings'];
+      if (inner is Map<String, dynamic>) settingsMap = inner;
+    } else if (rawSettingsWrap is List && rawSettingsWrap.isNotEmpty) {
+      final first = rawSettingsWrap.first;
+      if (first is Map<String, dynamic> &&
+          first['settings'] is Map<String, dynamic>) {
+        settingsMap = first['settings'] as Map<String, dynamic>;
+      }
+    }
+
+    final savedLang = settingsMap?['language']?.toString();
+    if (savedLang != null && savedLang.isNotEmpty) {
+      await LocaleController.instance.applyFromRemote(savedLang);
+    }
+
+    return UserModel.fromJson({
+      ...row,
+      'email': authUser.email ?? '',
+      if (settingsMap?['accepts_promo_emails'] is bool)
+        'accepts_promo_emails': settingsMap!['accepts_promo_emails'],
+    });
   }
 
   @override
@@ -59,7 +86,7 @@ class SupabaseAuthService implements AuthService {
         );
 
         if (resolvedEmail == null || resolvedEmail.toString().trim().isEmpty) {
-          throw Exception('Username/Email atau kata sandi salah.');
+          throw Exception(AppI18n.t('auth_galat_kredensial'));
         }
         emailToUse = resolvedEmail.toString().trim();
       }
@@ -71,36 +98,32 @@ class SupabaseAuthService implements AuthService {
 
       final authUser = authRes.user;
       if (authUser == null) {
-        throw Exception('Gagal masuk ke akun. Silakan coba lagi.');
+        throw Exception(AppI18n.t('auth_galat_masuk_umum'));
       }
 
       final profile = await _fetchUserProfile(authUser);
       if (profile == null) {
         await _client.auth.signOut();
-        throw Exception(
-          'Data profil akun tidak ditemukan atau sudah nonaktif.',
-        );
+        throw Exception(AppI18n.t('auth_galat_profil_kosong'));
       }
 
       return profile;
     } on AuthException catch (e) {
       final msg = e.message.toLowerCase();
       if (msg.contains('invalid login credentials')) {
-        throw Exception('Username/Email atau kata sandi salah.');
+        throw Exception(AppI18n.t('auth_galat_kredensial'));
       }
       if (msg.contains('email not confirmed')) {
-        throw Exception('Email belum dikonfirmasi. Cek kotak masuk emailmu.');
+        throw Exception(AppI18n.t('auth_galat_email_belum_konfirmasi'));
       }
       throw Exception(e.message);
     } on PostgrestException catch (e) {
       debugPrint('Supabase login PostgrestException: ${e.code} | ${e.message}');
       if (e.code == '401' ||
           e.message.toLowerCase().contains('invalid api key')) {
-        throw Exception(
-          'Koneksi server bermasalah (konfigurasi API key tidak valid).',
-        );
+        throw Exception(AppI18n.t('auth_galat_api_key'));
       }
-      throw Exception('Gagal terhubung ke server. Silakan coba lagi.');
+      throw Exception(AppI18n.t('auth_galat_server'));
     }
   }
 
@@ -108,19 +131,16 @@ class SupabaseAuthService implements AuthService {
   Future<UserModel> register(UserModel user) async {
     final password = user.password ?? '';
     if (password.isEmpty) {
-      throw Exception('Kata sandi tidak boleh kosong.');
+      throw Exception(AppI18n.t('auth_galat_sandi_kosong'));
     }
 
     try {
-      // Cek cepat apakah username sudah dipakai sebelum membuat user di auth.users
       final existingEmail = await _client.rpc(
         'get_email_by_username',
         params: {'p_username': user.username.trim()},
       );
       if (existingEmail != null && existingEmail.toString().isNotEmpty) {
-        throw Exception(
-          'Username sudah digunakan. Silakan pilih username lain.',
-        );
+        throw Exception(AppI18n.t('auth_galat_username_terpakai'));
       }
 
       final authRes = await _client.auth.signUp(
@@ -131,23 +151,22 @@ class SupabaseAuthService implements AuthService {
 
       final authUser = authRes.user;
       if (authUser == null) {
-        throw Exception('Pendaftaran gagal. Silakan coba beberapa saat lagi.');
+        throw Exception(AppI18n.t('auth_galat_daftar_umum'));
       }
 
-      // Simpan preferensi email promosi ke user_settings (baris sudah dibuat oleh trigger)
-      if (user.acceptsPromoEmails != null) {
-        await _client
-            .from('user_settings')
-            .update({
-              'settings': {
-                'daily_reminder': true,
-                'reminder_time': '20:00',
-                'theme': 'teduh_light',
-                'accepts_promo_emails': user.acceptsPromoEmails,
-              },
-            })
-            .eq('user_id', authUser.id);
-      }
+      // Langsung simpan preferensi bahasa & email promosi ke user_settings
+      await _client
+          .from('user_settings')
+          .update({
+            'settings': {
+              'daily_reminder': true,
+              'reminder_time': '20:00',
+              'theme': 'teduh_light',
+              'language': LocaleController.instance.value.code,
+              'accepts_promo_emails': user.acceptsPromoEmails ?? false,
+            },
+          })
+          .eq('profile_id', authUser.id);
 
       final profile = await _fetchUserProfile(authUser);
       if (profile != null) {
@@ -159,16 +178,16 @@ class SupabaseAuthService implements AuthService {
       final msg = e.message.toLowerCase();
       if (msg.contains('already registered') ||
           msg.contains('already exists')) {
-        throw Exception(
-          'Email sudah terdaftar. Silakan masuk atau gunakan email lain.',
-        );
+        throw Exception(AppI18n.t('auth_galat_email_terdaftar'));
       }
       throw Exception(e.message);
     } on PostgrestException catch (e) {
       if (e.code == '23505') {
-        throw Exception('Username atau email sudah digunakan.');
+        throw Exception(AppI18n.t('auth_galat_duplikat'));
       }
-      throw Exception('Gagal menyimpan profil: ${e.message}');
+      throw Exception(
+        AppI18n.t('auth_galat_simpan_profil', params: {'detail': e.message}),
+      );
     }
   }
 

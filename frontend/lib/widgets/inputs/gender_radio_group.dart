@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/user/user_gender.dart';
 
@@ -51,7 +52,7 @@ class GenderRadioGroup extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                gender.label,
+                context.tr(gender.labelKey),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,

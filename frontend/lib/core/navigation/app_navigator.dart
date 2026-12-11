@@ -1,26 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:gaya_hidup_teduh/screens/booking/counselor_list_screen.dart';
-import 'package:gaya_hidup_teduh/screens/booking/counselor_profile_screen.dart';
-import 'package:gaya_hidup_teduh/screens/counseling/client/counseling_screen.dart';
-import 'package:gaya_hidup_teduh/screens/profile/client/profile_screen.dart';
-import 'package:gaya_hidup_teduh/services/counseling_service.dart';
-import 'package:gaya_hidup_teduh/services/mood_service.dart';
 
-import '../../models/counseling/counselor_detail.dart';
-import '../../models/mood/mood_record.dart';
-import '../../models/user/user_profile.dart';
 import '../../models/user/user_model.dart';
-import '../../services/auth_service.dart';
 import '../../screens/auth/login_screen.dart';
 import '../../screens/auth/register_screen.dart';
-import '../../screens/profile/counselor/counselor_account_screen.dart';
-import '../../screens/home/counselor/counselor_dashboard_screen.dart';
-import '../../screens/schedule/counselor/counselor_schedule_screen.dart';
+import '../../screens/booking/counselor_list_screen.dart';
+import '../../screens/counseling/client/counseling_screen.dart';
 import '../../screens/counseling/counselor/counselor_sessions_screen.dart';
 import '../../screens/diary/client/diary_screen.dart';
 import '../../screens/home/client/home_screen.dart';
+import '../../screens/home/counselor/counselor_dashboard_screen.dart';
 import '../../screens/mood/client/mood_history_screen.dart';
-import '../../screens/mood/client/mood_tracker_screen.dart';
+import '../../screens/profile/client/profile_screen.dart';
+import '../../screens/profile/counselor/counselor_account_screen.dart';
+import '../../screens/schedule/counselor/counselor_schedule_screen.dart';
+import '../../services/auth_service.dart';
+import '../../services/counseling_service.dart';
 
 class AppNavigator {
   AppNavigator._();
@@ -162,20 +156,6 @@ class AppNavigator {
     );
   }
 
-  /// Membuka layar pengisian check-in suasana hati harian ([MoodTrackerScreen]).
-  static Future<MoodRecord?> toMoodTracker(
-    BuildContext context, {
-    MoodService? moodService,
-  }) {
-    return Navigator.push<MoodRecord>(
-      context,
-      MaterialPageRoute<MoodRecord>(
-        builder: (_) =>
-            MoodTrackerScreen(userId: _currentUserId, moodService: moodService),
-      ),
-    );
-  }
-
   static Future<void> toMoodHistory(BuildContext context) {
     return Navigator.push<void>(
       context,
@@ -216,42 +196,6 @@ class AppNavigator {
       MaterialPageRoute<void>(
         builder: (_) => CounselorListScreen(
           userId: _currentUserId,
-          counselingService: service,
-        ),
-      ),
-    );
-  }
-
-  /// Membuka langsung profil konselor untuk tanggal terawal (+24 jam) dari Beranda,
-  /// dengan tombol kembali mengarah ke [CounselorListScreen].
-  static Future<void> toCounselorProfileFromHome(
-    BuildContext context, {
-    required UserProfile counselor,
-    CounselingService? counselingService,
-  }) {
-    final service = (counselingService ?? MockCounselingService())..clearCart();
-    final earliestDate = CounselorDetail.earliestBookableDate();
-
-    Navigator.push<void>(
-      context,
-      PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => CounselorListScreen(
-          userId: _currentUserId,
-          initialDate: earliestDate,
-          counselingService: service,
-        ),
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: const Duration(milliseconds: 220),
-      ),
-    );
-
-    return Navigator.push<void>(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => CounselorProfileScreen(
-          userId: _currentUserId,
-          counselor: counselor,
-          selectedDate: earliestDate,
           counselingService: service,
         ),
       ),

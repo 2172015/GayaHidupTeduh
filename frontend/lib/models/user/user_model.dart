@@ -109,8 +109,10 @@ class UserModel {
       );
     } else if (json['role'] is Map<String, dynamic>) {
       parsedRole = RoleModel.fromJson(json['role'] as Map<String, dynamic>);
-    } else if (json['role_id'] != null) {
-      parsedRole = RoleModel.fromId(json['role_id'].toString());
+    } else if (json['user_role_id'] != null || json['role_id'] != null) {
+      parsedRole = RoleModel.fromId(
+        (json['user_role_id'] ?? json['role_id']).toString(),
+      );
     } else {
       parsedRole = RoleModel.fromName(json['role']?.toString());
     }
@@ -153,7 +155,7 @@ class UserModel {
   /// dan otomatis dibaca oleh trigger `handle_new_auth_user()`.
   Map<String, dynamic> toSupabaseMetadata() {
     return {
-      'role_id': role.id,
+      'user_role_id': role.id,
       'username': username,
       'full_name': fullName,
       'gender': gender.name,

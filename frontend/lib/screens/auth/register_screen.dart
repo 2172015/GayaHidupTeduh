@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/form_validator.dart';
@@ -10,13 +11,14 @@ import '../../models/user/user_gender.dart';
 import '../../models/user/user_model.dart';
 import '../../models/user/user_profile.dart';
 import '../../services/auth_service.dart';
-import '../../widgets/inputs/gender_radio_group.dart';
 import '../../widgets/dialogs/teduh_loading_overlay.dart';
 import '../../widgets/display/teduh_logo.dart';
-import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/inputs/gender_radio_group.dart';
+import '../../widgets/inputs/language_switcher_chip.dart';
 import '../../widgets/inputs/password_strength_checklist.dart';
 import '../../widgets/inputs/teduh_phone_field.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
 
 class RegisterScreen extends StatefulWidget {
   final AuthService? authService;
@@ -247,7 +249,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     return TeduhLoadingOverlay(
       isLoading: _isLoading,
-      message: 'Menyiapkan akunmu...',
+      message: context.tr('auth_daftar_loading'),
       child: TeduhScaffold(
         backgroundColor: AppColors.warmIvory,
         useGradient: false,
@@ -256,24 +258,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(
                 horizontal: 28.0,
-                vertical: 24.0,
+                vertical: 16.0,
               ),
               child: Form(
                 key: _formKey,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    const Align(
+                      alignment: Alignment.centerRight,
+                      child: LanguageSwitcherChip(),
+                    ),
+                    const SizedBox(height: 8),
+
                     const TeduhLogo(width: 250),
                     const SizedBox(height: 24),
 
                     Text(
-                      'Buat Akun Baru',
+                      context.tr('auth_judul_daftar'),
                       style: textTheme.headlineMedium,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Mulai perjalanan tenangmu bersama Teduh',
+                      context.tr('auth_subjudul_daftar'),
                       style: textTheme.bodySmall?.copyWith(
                         color: AppColors.mutedText,
                       ),
@@ -283,13 +291,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                     _buildLabelWithCounter(
                       textTheme: textTheme,
-                      label: 'Nama Lengkap',
+                      label: context.tr('auth_label_nama_lengkap'),
                       currentLength: _fullNameController.text.length,
                       maxLength: _maxFullNameLength,
                     ),
                     TeduhTextField(
                       controller: _fullNameController,
-                      hintText: 'Masukkan nama lengkap',
+                      hintText: context.tr('auth_hint_nama_lengkap'),
                       maxLength: _maxFullNameLength,
                       textCapitalization: TextCapitalization.words,
                       validator: (v) => FormValidator.validateName(
@@ -301,13 +309,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                     _buildLabelWithCounter(
                       textTheme: textTheme,
-                      label: 'Username',
+                      label: context.tr('auth_label_username'),
                       currentLength: _usernameController.text.length,
                       maxLength: _maxUsernameLength,
                     ),
                     TeduhTextField(
                       controller: _usernameController,
-                      hintText: 'Masukkan username',
+                      hintText: context.tr('auth_hint_username'),
                       maxLength: _maxUsernameLength,
                       validator: (v) => FormValidator.validateUsername(
                         v,
@@ -318,13 +326,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                     _buildLabelWithCounter(
                       textTheme: textTheme,
-                      label: 'Email',
+                      label: context.tr('auth_label_email'),
                       currentLength: _emailController.text.length,
                       maxLength: _maxEmailLength,
                     ),
                     TeduhTextField(
                       controller: _emailController,
-                      hintText: 'contoh@email.com',
+                      hintText: context.tr('auth_hint_email'),
                       maxLength: _maxEmailLength,
                       keyboardType: TextInputType.emailAddress,
                       validator: (v) => FormValidator.validateEmail(
@@ -336,7 +344,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                     _buildLabelWithCounter(
                       textTheme: textTheme,
-                      label: 'Nomor Telepon',
+                      label: context.tr('auth_label_telepon'),
                       currentLength: _phoneController.text.length,
                       maxLength: _maxPhoneDigits,
                     ),
@@ -348,7 +356,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    _buildFieldLabel(textTheme, 'Jenis Kelamin'),
+                    _buildFieldLabel(
+                      textTheme,
+                      context.tr('auth_label_gender'),
+                    ),
                     GenderRadioGroup(
                       value: _selectedGender,
                       enabled: !_isLoading,
@@ -357,10 +368,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    _buildFieldLabel(textTheme, 'Kata Sandi'),
+                    _buildFieldLabel(textTheme, context.tr('auth_label_sandi')),
                     TeduhTextField(
                       controller: _passwordController,
-                      hintText: 'Buat kata sandi',
+                      hintText: context.tr('auth_hint_sandi_buat'),
                       maxLength: _maxPasswordLength,
                       isPassword: true,
                       validator: (v) => FormValidator.validatePassword(
@@ -373,10 +384,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    _buildFieldLabel(textTheme, 'Konfirmasi Kata Sandi'),
+                    _buildFieldLabel(
+                      textTheme,
+                      context.tr('auth_label_konfirmasi_sandi'),
+                    ),
                     TeduhTextField(
                       controller: _confirmPasswordController,
-                      hintText: 'Ulangi kata sandi',
+                      hintText: context.tr('auth_hint_konfirmasi_sandi'),
                       maxLength: _maxPasswordLength,
                       isPassword: true,
                       onFieldSubmitted: (_) => _submitRegister(),
@@ -405,14 +419,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             height: 1.4,
                           ),
                           children: [
-                            const TextSpan(text: 'Saya menyetujui '),
+                            TextSpan(
+                              text: context.tr('auth_persetujuan_sk_awal'),
+                            ),
                             WidgetSpan(
                               alignment: PlaceholderAlignment.baseline,
                               baseline: TextBaseline.alphabetic,
                               child: GestureDetector(
                                 onTap: widget.onTermsPressed,
                                 child: Text(
-                                  'Syarat & Ketentuan',
+                                  context.tr('auth_syarat_ketentuan'),
                                   style: textTheme.bodySmall?.copyWith(
                                     color: AppColors.forestGreen,
                                     fontWeight: FontWeight.w700,
@@ -422,7 +438,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                               ),
                             ),
-                            const TextSpan(text: ' layanan Gaya Hidup Teduh. '),
+                            TextSpan(
+                              text: context.tr('auth_persetujuan_sk_akhir'),
+                            ),
                             TextSpan(
                               text: '*',
                               style: textTheme.bodySmall?.copyWith(
@@ -452,8 +470,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             height: 1.4,
                           ),
                           children: [
-                            const TextSpan(
-                              text: 'Saya menyetujui bahwa riwayat mood dan riwayat diary saya dapat dilihat oleh konselor untuk keperluan pendampingan. ',
+                            TextSpan(
+                              text: context.tr('auth_persetujuan_konselor'),
                             ),
                             TextSpan(
                               text: '*',
@@ -473,7 +491,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       onChanged: (val) =>
                           setState(() => _agreedToPromoEmails = val),
                       label: Text(
-                        'Saya bersedia menerima email penawaran, promosi, dan informasi menarik lainnya dari Gaya Hidup Teduh. (Opsional)',
+                        context.tr('auth_persetujuan_promo'),
                         style: textTheme.bodySmall?.copyWith(
                           color: AppColors.mutedText,
                           height: 1.4,
@@ -488,7 +506,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         child: Padding(
                           padding: const EdgeInsets.only(left: 4),
                           child: Text(
-                            'Harap centang kedua persetujuan wajib (*) untuk melanjutkan pendaftaran.',
+                            context.tr('auth_galat_persetujuan'),
                             style: textTheme.labelSmall?.copyWith(
                               color: AppColors.errorRed,
                               fontWeight: FontWeight.w600,
@@ -514,18 +532,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                     ElevatedButton(
                       onPressed: _isLoading ? null : _submitRegister,
-                      child: const Text('Daftar'),
+                      child: Text(context.tr('auth_tombol_daftar')),
                     ),
                     const SizedBox(height: 16),
 
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text('Sudah punya akun? ', style: textTheme.bodySmall),
+                        Text(
+                          context.tr('auth_sudah_punya_akun'),
+                          style: textTheme.bodySmall,
+                        ),
                         GestureDetector(
                           onTap: () => Navigator.pop(context),
                           child: Text(
-                            'Masuk di sini',
+                            context.tr('auth_masuk_disini'),
                             style: textTheme.bodySmall?.copyWith(
                               color: AppColors.forestGreen,
                               fontWeight: FontWeight.w700,

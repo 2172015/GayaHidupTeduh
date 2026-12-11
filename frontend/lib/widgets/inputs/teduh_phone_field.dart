@@ -2,6 +2,7 @@ import 'package:country_code_picker/country_code_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/form_validator.dart';
 import 'teduh_text_field.dart';
@@ -89,7 +90,7 @@ class TeduhPhoneField extends StatelessWidget {
       fillColor: fillColor,
       borderRadius: borderRadius,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      validator: FormValidator.validatePhone,
+      validator: (v) => FormValidator.validatePhone(v, maxLength: maxLength),
       prefixIcon: CountryCodePicker(
         onChanged: (country) {
           onCountryCodeChanged(country.dialCode ?? '+62');
@@ -107,9 +108,9 @@ class TeduhPhoneField extends StatelessWidget {
           fontWeight: FontWeight.w500,
         ),
         dialogTextStyle: const TextStyle(color: Color(0xFF383329)),
-        searchDecoration: const InputDecoration(
-          hintText: 'Cari negara atau kode...',
-          prefixIcon: Icon(Icons.search),
+        searchDecoration: InputDecoration(
+          hintText: context.tr('telepon_cari_negara'),
+          prefixIcon: const Icon(Icons.search),
         ),
       ),
     );

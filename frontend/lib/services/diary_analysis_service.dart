@@ -1,23 +1,14 @@
 /// Layanan analisis ringkasan refleksi diary untuk halaman Beranda.
 library;
 
+import '../core/l10n/app_i18n.dart';
 import '../models/diary/diary.dart';
 
-/// Hasil ringkasan analisis dari catatan diary pengguna.
 class DiaryAnalysisResult {
-  /// Judul utama ringkasan reflektif.
   final String headline;
-
-  /// Paragraf ringkasan pola refleksi pengguna.
   final String summary;
-
-  /// Label aspek yang paling sering direfleksikan bulan ini.
   final String dominantAspectLabel;
-
-  /// Jumlah halaman cerita yang ditulis pada bulan berjalan.
   final int monthlyEntryCount;
-
-  /// Menandakan apakah pengguna sudah membuat halaman diary pada hari ini.
   final bool hasDiaryToday;
 
   const DiaryAnalysisResult({
@@ -29,7 +20,6 @@ class DiaryAnalysisResult {
   });
 }
 
-/// Implementasi mock analisis refleksi diary berbasis pola tulisan pengguna.
 class RuleBasedDiaryAnalysisService {
   const RuleBasedDiaryAnalysisService();
 
@@ -41,18 +31,18 @@ class RuleBasedDiaryAnalysisService {
         local.day == now.day;
   }
 
-  /// Menganalisis daftar [diaries] milik pengguna menjadi ringkasan singkat.
   DiaryAnalysisResult analyzeDiaries(List<Diary> diaries) {
     final active = diaries.where((d) => !d.isDeleted).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final thisMonth = active.where((d) => d.isCurrentMonth).toList();
-    final wroteToday = active.any((d) => _isToday(d.createdAt));
+    final todayDiary = active.where((d) => _isToday(d.createdAt)).firstOrNull;
+    final wroteToday = todayDiary != null;
 
     if (active.isEmpty) {
-      return const DiaryAnalysisResult(
-        headline: 'Mulai Lembar Ceritamu Hari Ini',
-        summary: 'Belum ada catatan refleksi yang tersimpan. Luangkan beberapa menit untuk menuliskan syukur dan perasaanmu hari ini.',
-        dominantAspectLabel: '5 Aspek Kehidupan',
+      return DiaryAnalysisResult(
+        headline: AppI18n.t('diary_ai_kosong_judul'),
+        summary: AppI18n.t('diary_ai_kosong_ringkasan'),
+        dominantAspectLabel: '-',
         monthlyEntryCount: 0,
         hasDiaryToday: false,
       );
@@ -72,7 +62,8 @@ class RuleBasedDiaryAnalysisService {
       }
     }
 
-    String dominantLabel = 'Me & My God';
+    String dominantLabel =
+        active.first.details.firstOrNull?.aspect.title ?? '-';
     int highestCount = -1;
     aspectFrequency.forEach((id, count) {
       if (count > highestCount) {
@@ -81,24 +72,45 @@ class RuleBasedDiaryAnalysisService {
       }
     });
 
-    final latestTitle = active.first.title;
     final count = thisMonth.length;
 
+    // Jika diary hari ini sudah punya ringkasan AI dari database, tampilkan langsung
+    if (todayDiary != null &&
+        todayDiary.aiSummary != null &&
+        todayDiary.aiSummary!.trim().isNotEmpty) {
+      return DiaryAnalysisResult(
+        headline: todayDiary.title.isNotEmpty
+            ? todayDiary.title
+            : AppI18n.t('diary_ai_hari_ini_judul'),
+        summary: todayDiary.aiSummary!.trim(),
+        dominantAspectLabel: dominantLabel,
+        monthlyEntryCount: count,
+        hasDiaryToday: true,
+      );
+    }
+
+    final latestTitle = active.first.title;
     final String headline;
     final String summary;
 
     if (count >= 4) {
-      headline = 'Ritme Refleksimu Terjaga Baik';
-      summary =
-          'Kamu sudah mencatat $count cerita bulan ini, termasuk "$latestTitle". Aspek $dominantLabel paling konsisten hadir dalam tulisanmu.';
+      headline = AppI18n.t('diary_ai_baik_judul');
+      summary = AppI18n.t(
+        'diary_ai_baik_ringkasan',
+        params: {'count': count, 'title': latestTitle, 'aspect': dominantLabel},
+      );
     } else if (count >= 1) {
-      headline = 'Langkah Positif dalam Bercerita';
-      summary =
-          'Tercatat $count refleksi bulan ini dengan sorotan utama pada $dominantLabel. Melanjutkan kebiasaan kecil ini membantu menjaga kejernihan pikiran.';
+      headline = AppI18n.t('diary_ai_awal_judul');
+      summary = AppI18n.t(
+        'diary_ai_awal_ringkasan',
+        params: {'count': count, 'aspect': dominantLabel},
+      );
     } else {
-      headline = 'Saatnya Menyapa Dirimu Kembali';
-      summary =
-          'Cerita terakhirmu berjudul "$latestTitle". Mari lanjutkan refleksi bulan ini melalui 5 aspek kehidupan.';
+      headline = AppI18n.t('diary_ai_kembali_judul');
+      summary = AppI18n.t(
+        'diary_ai_kembali_ringkasan',
+        params: {'title': latestTitle},
+      );
     }
 
     return DiaryAnalysisResult(

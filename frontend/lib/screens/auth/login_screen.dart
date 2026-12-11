@@ -2,15 +2,17 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:gaya_hidup_teduh/core/utils/form_validator.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/form_validator.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/dialogs/teduh_loading_overlay.dart';
 import '../../widgets/display/teduh_logo.dart';
-import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/inputs/language_switcher_chip.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -90,107 +92,123 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return TeduhLoadingOverlay(
       isLoading: _isLoading,
-      message: 'Masuk ke akunmu...',
+      message: context.tr('auth_masuk_loading'),
       child: TeduhScaffold(
         backgroundColor: AppColors.warmIvory,
         useGradient: false,
         body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 28.0,
-                vertical: 24.0,
-              ),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const TeduhLogo(width: 250),
-                    const SizedBox(height: 24),
-
-                    Text(
-                      'Selamat Datang Kembali',
-                      style: textTheme.headlineMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Lanjutkan perjalanan tenangmu bersama Teduh',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.mutedText,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
-
-                    _buildFieldLabel(textTheme, 'Username/Email'),
-                    TeduhTextField(
-                      controller: _usernameController,
-                      hintText: 'Masukkan Username atau Email',
-                      maxLength: FormValidator.maxEmailLength,
-                      validator: FormValidator.validateLoginIdentifier,
-                    ),
-                    const SizedBox(height: 14),
-
-                    _buildFieldLabel(textTheme, 'Kata Sandi'),
-                    TeduhTextField(
-                      controller: _passwordController,
-                      hintText: 'Masukkan kata sandi',
-                      maxLength: FormValidator.maxPasswordLength,
-                      isPassword: true,
-                      onFieldSubmitted: (_) => _login(),
-                      validator: FormValidator.validateLoginPassword,
-                    ),
-
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        _errorMessage!,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.errorRed,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-
-                    const SizedBox(height: 24),
-
-                    ElevatedButton(
-                      onPressed: _isLoading ? null : _login,
-                      child: const Text('Masuk'),
-                    ),
-                    const SizedBox(height: 16),
-
-                    Row(
+          child: Stack(
+            children: [
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(28.0, 56.0, 28.0, 24.0),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text('Belum punya akun? ', style: textTheme.bodySmall),
-                        GestureDetector(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (context) => const RegisterScreen(),
-                              ),
-                            );
-                          },
-                          child: Text(
-                            'Daftar di sini',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: AppColors.forestGreen,
-                              fontWeight: FontWeight.w700,
-                              decoration: TextDecoration.underline,
-                            ),
+                        const TeduhLogo(width: 250),
+                        const SizedBox(height: 24),
+
+                        Text(
+                          context.tr('auth_judul_masuk'),
+                          style: textTheme.headlineMedium,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          context.tr('auth_subjudul_masuk'),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: AppColors.mutedText,
                           ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 24),
+
+                        _buildFieldLabel(
+                          textTheme,
+                          context.tr('auth_label_username_email'),
+                        ),
+                        TeduhTextField(
+                          controller: _usernameController,
+                          hintText: context.tr('auth_hint_username_email'),
+                          maxLength: FormValidator.maxEmailLength,
+                          validator: FormValidator.validateLoginIdentifier,
+                        ),
+                        const SizedBox(height: 14),
+
+                        _buildFieldLabel(
+                          textTheme,
+                          context.tr('auth_label_sandi'),
+                        ),
+                        TeduhTextField(
+                          controller: _passwordController,
+                          hintText: context.tr('auth_hint_sandi_masuk'),
+                          maxLength: FormValidator.maxPasswordLength,
+                          isPassword: true,
+                          onFieldSubmitted: (_) => _login(),
+                          validator: FormValidator.validateLoginPassword,
+                        ),
+
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            _errorMessage!,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.errorRed,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+
+                        const SizedBox(height: 24),
+
+                        ElevatedButton(
+                          onPressed: _isLoading ? null : _login,
+                          child: Text(context.tr('auth_tombol_masuk')),
+                        ),
+                        const SizedBox(height: 16),
+
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              context.tr('auth_belum_punya_akun'),
+                              style: textTheme.bodySmall,
+                            ),
+                            GestureDetector(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute<void>(
+                                    builder: (context) =>
+                                        const RegisterScreen(),
+                                  ),
+                                );
+                              },
+                              child: Text(
+                                context.tr('auth_daftar_disini'),
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppColors.forestGreen,
+                                  fontWeight: FontWeight.w700,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              const Positioned(
+                top: 12,
+                right: 20,
+                child: LanguageSwitcherChip(),
+              ),
+            ],
           ),
         ),
       ),

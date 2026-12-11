@@ -66,7 +66,7 @@ class _MoodHistoryScreenState extends State<MoodHistoryScreen> {
   @override
   void initState() {
     super.initState();
-    _moodService = widget.moodService ?? MockMoodService();
+    _moodService = widget.moodService ?? SupabaseMoodService();
     _scrollController.addListener(_onScroll);
     _loadData();
   }

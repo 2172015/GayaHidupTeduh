@@ -5,34 +5,14 @@ import 'package:flutter/material.dart';
 
 import 'mood_level.dart';
 
-/// Merepresentasikan satu dimensi emosi beserta pertanyaan reflektif,
-/// ilustrasi aset, valensi positif/negatif, label skala Likert, dan batas skor.
 class MoodDimension {
-  /// Pengenal unik dimensi emosi (Primary Key, contoh: `'bahagia'`, `'cemas'`).
   final String dimensionId;
-
-  /// Label nama emosi yang ditampilkan pada UI (contoh: `'Bahagia'`).
   final String label;
-
-  /// Pertanyaan reflektif yang muncul pada layar check-in.
   final String question;
-
-  /// Path ilustrasi aset untuk dimensi emosi ini.
   final String assetPath;
-
-  /// Menandakan apakah emosi bersifat negatif (`true` untuk Cemas, Marah, Sedih).
-  ///
-  /// Pada emosi negatif, skor yang lebih tinggi menurunkan tingkat keseimbangan
-  /// dan menampilkan warna indikator peringatan yang lebih hangat/merah.
   final bool isNegative;
-
-  /// Batas skor maksimal (default `5`, rentang Likert `1–5`).
   final int maxScore;
-
-  /// Daftar label deskriptif skala Likert dari skor `1` hingga [maxScore].
   final List<String> scaleLabels;
-
-  /// Menentukan apakah dimensi ini masih aktif untuk check-in baru.
   final bool isActive;
 
   const MoodDimension({
@@ -46,8 +26,6 @@ class MoodDimension {
     this.isActive = true,
   });
 
-  /// Daftar ID dimensi aktif yang dimuat saat check-in baru
-  /// (seluruh emosi positif terlebih dahulu, dilanjutkan emosi negatif).
   static const List<String> activeDimensionIds = [
     'bahagia',
     'tenang',
@@ -58,7 +36,6 @@ class MoodDimension {
     'sedih',
   ];
 
-  /// Urutan tampilan dimensi pada kartu rincian riwayat mood.
   static const List<String> historyOrderIds = [
     'bahagia',
     'tenang',
@@ -69,9 +46,7 @@ class MoodDimension {
     'sedih',
   ];
 
-  /// Daftar master 7 dimensi emosi bawaan aplikasi **Gaya Hidup Teduh**.
   static const List<MoodDimension> defaultMasterDimensions = [
-    // Emosi Positif
     MoodDimension(
       dimensionId: 'bahagia',
       label: 'Bahagia',
@@ -128,8 +103,6 @@ class MoodDimension {
         'Sangat Berenergi',
       ],
     ),
-
-    // Emosi Negatif
     MoodDimension(
       dimensionId: 'cemas',
       label: 'Cemas',
@@ -174,7 +147,32 @@ class MoodDimension {
     ),
   ];
 
-  /// Mengembalikan label Likert untuk skor [rawScore] (`1–5`).
+  static String _resolveAssetPath(String id, String label) {
+    final probe = '${id.toLowerCase()} ${label.toLowerCase()}';
+    if (probe.contains('bahagia')) {
+      return 'assets/images/moodtracker/Bahagia.png';
+    }
+    if (probe.contains('tenang')) return 'assets/images/moodtracker/Tenang.png';
+    if (probe.contains('puas')) return 'assets/images/moodtracker/Puas.png';
+    if (probe.contains('energi')) return 'assets/images/moodtracker/Energi.png';
+    if (probe.contains('cemas') || probe.contains('stres')) {
+      return 'assets/images/moodtracker/Cemas.png';
+    }
+    if (probe.contains('marah')) return 'assets/images/moodtracker/Marah.png';
+    if (probe.contains('sedih')) return 'assets/images/moodtracker/Sedih.png';
+    return 'assets/images/moodtracker/Bahagia.png';
+  }
+
+  static List<String> _resolveScaleLabels(String id, String label) {
+    final lower = '${id.toLowerCase()} ${label.toLowerCase()}';
+    for (final dim in defaultMasterDimensions) {
+      if (lower.contains(dim.dimensionId)) {
+        return dim.scaleLabels;
+      }
+    }
+    return const [];
+  }
+
   String labelForScore(int rawScore) {
     final clamped = rawScore.clamp(1, maxScore);
     if (scaleLabels.length >= clamped) {
@@ -185,7 +183,7 @@ class MoodDimension {
       return switch (clamped) {
         1 => 'Tidak $label',
         2 => 'Sedikit $label',
-        3 => 'Cukup$label',
+        3 => 'Cukup $label',
         4 => label,
         _ => 'Sangat $label',
       };
@@ -193,26 +191,22 @@ class MoodDimension {
 
     return switch (clamped) {
       1 => 'Tidak $label',
-      2 => 'Kurang$label',
+      2 => 'Kurang $label',
       3 => 'Netral',
       4 => label,
       _ => 'Sangat $label',
     };
   }
 
-  /// Mengonversi skor mentah (`1–5`) menjadi skor keseimbangan (`1–5`)
-  /// dengan membalik nilai untuk emosi negatif (`6 - score`).
   int effectiveBalanceScore(int rawScore) {
     final clamped = rawScore.clamp(1, maxScore);
     return isNegative ? ((maxScore + 1) - clamped) : clamped;
   }
 
-  /// Menentukan warna *progress bar* pada kartu rincian berdasarkan skor `1–5`.
   Color barColorForScore(int rawScore) {
     return MoodLevel.fromScore(effectiveBalanceScore(rawScore)).activeColor;
   }
 
-  /// Menghitung rata-rata keseimbangan seluruh dimensi pada skala `1.0–5.0`.
   static double calculateOverallAverage({
     required List<MoodDimension> dimensions,
     required Map<String, int> scoresByDimensionId,
@@ -227,7 +221,6 @@ class MoodDimension {
     return total / dimensions.length;
   }
 
-  /// Membuat salinan [MoodDimension] dengan pembaruan properti tertentu.
   MoodDimension copyWith({
     String? dimensionId,
     String? label,
@@ -250,33 +243,32 @@ class MoodDimension {
     );
   }
 
-  /// Memetakan respons JSON API menjadi objek [MoodDimension].
   factory MoodDimension.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] ?? json['dimension_id'] ?? '').toString();
+    final label = (json['dimension'] ?? json['label'] ?? '').toString();
     final rawLabels = json['scale_labels'] as List<dynamic>?;
+    final parsedLabels = rawLabels?.map((e) => e.toString()).toList();
+
     return MoodDimension(
-      dimensionId: json['dimension_id']?.toString() ?? '',
-      label: json['label']?.toString() ?? '',
+      dimensionId: id,
+      label: label,
       question: json['question']?.toString() ?? '',
-      assetPath:
-          json['asset_path']?.toString() ??
-          'assets/images/moodtracker/Bahagia.png',
+      assetPath: json['asset_path']?.toString() ?? _resolveAssetPath(id, label),
       isNegative: json['is_negative'] as bool? ?? false,
       maxScore: json['max_score'] as int? ?? 5,
-      scaleLabels: rawLabels?.map((e) => e.toString()).toList() ?? const [],
+      scaleLabels: (parsedLabels != null && parsedLabels.isNotEmpty)
+          ? parsedLabels
+          : _resolveScaleLabels(id, label),
       isActive: json['is_active'] as bool? ?? true,
     );
   }
 
-  /// Mengonversi objek [MoodDimension] menjadi format JSON.
   Map<String, dynamic> toJson() {
     return {
-      'dimension_id': dimensionId,
-      'label': label,
+      'id': dimensionId,
+      'dimension': label,
       'question': question,
-      'asset_path': assetPath,
       'is_negative': isNegative,
-      'max_score': maxScore,
-      'scale_labels': scaleLabels,
       'is_active': isActive,
     };
   }

@@ -1,9 +1,11 @@
-/// Halaman arsip untuk menelusuri cerita diary dari bulan-bulan sebelumnya.
+/// Halaman arsip untuk menelusuri seluruh riwayat cerita diary.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/l10n/app_date_formatter.dart';
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/diary/diary.dart';
 import '../../../services/diary_service.dart';
@@ -13,13 +15,10 @@ import '../../../widgets/layout/teduh_scroll_header.dart';
 import '../diary_detail_screen.dart';
 import '../widgets/diary_item_section.dart';
 
-/// Layar arsip yang menampilkan daftar [Diary] di luar bulan berjalan,
-/// dilengkapi tombol kembali melingkar sejajar dengan pencarian judul dan filter bulan.
+/// Layar arsip yang menampilkan seluruh riwayat [Diary] pengguna,
+/// dilengkapi pencarian judul dan filter bulan.
 class DiaryArchiveScreen extends StatefulWidget {
-  /// ID pengguna aktif.
   final String userId;
-
-  /// Layanan data diary.
   final DiaryService diaryService;
 
   const DiaryArchiveScreen({
@@ -37,7 +36,7 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
 
   final TextEditingController _searchController = TextEditingController();
 
-  List<Diary> _archivedDiaries = [];
+  List<Diary> _allDiaries = [];
   String? _selectedMonthKey;
   String _searchQuery = '';
   bool _isLoading = true;
@@ -46,7 +45,7 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
   @override
   void initState() {
     super.initState();
-    _loadArchivedDiaries();
+    _loadAllDiaries();
   }
 
   @override
@@ -55,18 +54,17 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
     super.dispose();
   }
 
-  Future<void> _loadArchivedDiaries() async {
+  Future<void> _loadAllDiaries() async {
     setState(() => _isLoading = true);
-    final allDiaries = await widget.diaryService.getDiaries(widget.userId);
-
-    final archived = allDiaries.where((d) => !d.isCurrentMonth).toList()
+    final loaded = await widget.diaryService.getDiaries(widget.userId);
+    final sorted = List<Diary>.from(loaded)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     if (!mounted) return;
     setState(() {
-      _archivedDiaries = archived;
+      _allDiaries = sorted;
       if (_selectedMonthKey != null &&
-          !archived.any((d) => d.monthYearKey == _selectedMonthKey)) {
+          !sorted.any((d) => d.monthYearKey == _selectedMonthKey)) {
         _selectedMonthKey = null;
       }
       _isLoading = false;
@@ -83,22 +81,27 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
     );
     if (changed == true) {
       _hasChanged = true;
-      await _loadArchivedDiaries();
+      await _loadAllDiaries();
     }
   }
 
-  /// Daftar pasangan `(monthYearKey, label ringkas bulan-tahun)` unik terurut terbaru.
-  List<MapEntry<String, String>> get _availableMonths {
+  List<MapEntry<String, String>> _buildAvailableMonths(BuildContext context) {
     final seen = <String, String>{};
-    for (final diary in _archivedDiaries) {
-      seen.putIfAbsent(diary.monthYearKey, () => diary.formattedShortMonthYear);
+    for (final diary in _allDiaries) {
+      seen.putIfAbsent(
+        diary.monthYearKey,
+        () =>
+            '${AppDateFormatter.monthShort(diary.createdAt.month, context: context)} ${diary.createdAt.year}',
+      );
     }
     return seen.entries.toList();
   }
 
-  String? get _selectedMonthLabel {
+  String? _resolveSelectedMonthLabel(
+    List<MapEntry<String, String>> availableMonths,
+  ) {
     if (_selectedMonthKey == null) return null;
-    for (final entry in _availableMonths) {
+    for (final entry in availableMonths) {
       if (entry.key == _selectedMonthKey) return entry.value;
     }
     return null;
@@ -106,7 +109,7 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
 
   List<Diary> get _filteredDiaries {
     final query = _searchQuery.trim().toLowerCase();
-    return _archivedDiaries.where((diary) {
+    return _allDiaries.where((diary) {
       final matchesMonth =
           _selectedMonthKey == null || diary.monthYearKey == _selectedMonthKey;
       final matchesTitle =
@@ -139,7 +142,10 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
                   horizontal: 24,
                   vertical: 8,
                 ),
-                child: Text('Filter Bulan Arsip', style: textTheme.titleMedium),
+                child: Text(
+                  sheetContext.tr('diary_arsip_filter_judul'),
+                  style: textTheme.titleMedium,
+                ),
               ),
               Divider(
                 height: 1,
@@ -148,7 +154,7 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 title: Text(
-                  'Semua Bulan',
+                  sheetContext.tr('diary_arsip_semua_bulan'),
                   style: textTheme.bodyMedium?.copyWith(
                     fontWeight: _selectedMonthKey == null
                         ? FontWeight.w700
@@ -205,9 +211,9 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final availableMonths = _availableMonths;
+    final availableMonths = _buildAvailableMonths(context);
     final filtered = _filteredDiaries;
-    final selectedMonthLabel = _selectedMonthLabel;
+    final selectedMonthLabel = _resolveSelectedMonthLabel(availableMonths);
     final showMonthHeaders = _selectedMonthKey == null;
     final topInset = MediaQuery.paddingOf(context).top;
 
@@ -240,7 +246,7 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
                       backgroundColor: AppColors.pureWhite.withValues(
                         alpha: 0.14,
                       ),
-                      tooltip: 'Kembali',
+                      tooltip: context.tr('diary_arsip_kembali'),
                       iconSize: 18,
                       onPressed: () => Navigator.pop(context, _hasChanged),
                     ),
@@ -249,13 +255,15 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
                       child: SearchFilterBar(
                         controller: _searchController,
                         query: _searchQuery,
-                        hintText: 'Cari arsip...',
+                        hintText: context.tr('diary_arsip_hint_cari'),
                         darkSurface: true,
                         onChanged: (value) =>
                             setState(() => _searchQuery = value),
                         withFilterButton: availableMonths.isNotEmpty,
                         isFilterActive: selectedMonthLabel != null,
-                        filterLabel: selectedMonthLabel ?? 'Bulan',
+                        filterLabel:
+                            selectedMonthLabel ??
+                            context.tr('diary_arsip_bulan'),
                         filterIcon: Icons.calendar_month_outlined,
                         onFilterPressed: () =>
                             _openMonthFilterSheet(availableMonths),
@@ -292,17 +300,19 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
                                 ),
                                 const SizedBox(height: 12),
                                 Text(
-                                  _archivedDiaries.isEmpty
-                                      ? 'Belum ada cerita di arsip'
-                                      : 'Cerita tidak ditemukan',
+                                  _allDiaries.isEmpty
+                                      ? context.tr('diary_arsip_kosong_judul')
+                                      : context.tr(
+                                          'diary_arsip_tidak_ditemukan',
+                                        ),
                                   textAlign: TextAlign.center,
                                   style: textTheme.titleMedium,
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  _archivedDiaries.isEmpty
-                                      ? 'Cerita dari bulan-bulan sebelumnya akan otomatis tersimpan di sini.'
-                                      : 'Coba ubah kata kunci pencarian atau pilih bulan lain.',
+                                  _allDiaries.isEmpty
+                                      ? context.tr('diary_arsip_kosong_desc')
+                                      : context.tr('diary_arsip_coba_lain'),
                                   textAlign: TextAlign.center,
                                   style: textTheme.bodyMedium,
                                 ),
@@ -342,7 +352,10 @@ class _DiaryArchiveScreenState extends State<DiaryArchiveScreen> {
                                     10,
                                   ),
                                   child: Text(
-                                    diary.formattedFullMonthYear,
+                                    AppDateFormatter.formatMonthYear(
+                                      diary.createdAt,
+                                      context: context,
+                                    ),
                                     style: textTheme.titleMedium,
                                   ),
                                 ),

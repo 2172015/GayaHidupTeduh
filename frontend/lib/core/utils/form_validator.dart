@@ -1,3 +1,5 @@
+import '../l10n/app_i18n.dart';
+
 class FormValidator {
   static const int maxNameLength = 60;
   static const int maxUsernameLength = 24;
@@ -9,11 +11,15 @@ class FormValidator {
 
   static String? validateName(String? value, {int maxLength = maxNameLength}) {
     final text = value?.trim() ?? '';
-    if (text.isEmpty) return 'Wajib diisi.';
-    if (text.length < 2) return 'Minimal 2 karakter.';
-    if (text.length > maxLength) return 'Maksimal $maxLength karakter.';
+    if (text.isEmpty) return AppI18n.t('val_wajib_diisi');
+    if (text.length < 2) {
+      return AppI18n.t('val_min_karakter', params: {'min': 2});
+    }
+    if (text.length > maxLength) {
+      return AppI18n.t('val_maks_karakter', params: {'max': maxLength});
+    }
     if (!_nameRegex.hasMatch(text)) {
-      return 'Hanya boleh berisi huruf.';
+      return AppI18n.t('val_nama_huruf');
     }
     return null;
   }
@@ -23,11 +29,15 @@ class FormValidator {
     int maxLength = maxUsernameLength,
   }) {
     final text = value?.trim() ?? '';
-    if (text.isEmpty) return 'Wajib diisi.';
-    if (text.length < 4) return 'Minimal 4 karakter.';
-    if (text.length > maxLength) return 'Maksimal $maxLength karakter.';
+    if (text.isEmpty) return AppI18n.t('val_wajib_diisi');
+    if (text.length < 4) {
+      return AppI18n.t('val_min_karakter', params: {'min': 4});
+    }
+    if (text.length > maxLength) {
+      return AppI18n.t('val_maks_karakter', params: {'max': maxLength});
+    }
     if (!RegExp(r'^[a-zA-Z0-9._]+$').hasMatch(text)) {
-      return 'Hanya huruf, angka, titik (.), dan garis bawah (_).';
+      return AppI18n.t('val_username_karakter');
     }
     return null;
   }
@@ -37,10 +47,12 @@ class FormValidator {
     int maxLength = maxEmailLength,
   }) {
     final text = value?.trim() ?? '';
-    if (text.isEmpty) return 'Wajib diisi.';
-    if (text.length > maxLength) return 'Maksimal $maxLength karakter.';
+    if (text.isEmpty) return AppI18n.t('val_wajib_diisi');
+    if (text.length > maxLength) {
+      return AppI18n.t('val_maks_karakter', params: {'max': maxLength});
+    }
     final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-    if (!emailRegex.hasMatch(text)) return 'Format email tidak valid.';
+    if (!emailRegex.hasMatch(text)) return AppI18n.t('val_email_tidak_valid');
     return null;
   }
 
@@ -49,9 +61,9 @@ class FormValidator {
     int maxLength = maxPhoneLength,
   }) {
     final text = value?.trim() ?? '';
-    if (text.isEmpty) return 'Wajib diisi.';
+    if (text.isEmpty) return AppI18n.t('val_wajib_diisi');
     if (text.length < 9 || text.length > maxLength) {
-      return 'Nomor telepon harus 9–$maxLength digit.';
+      return AppI18n.t('val_telepon_digit', params: {'max': maxLength});
     }
     return null;
   }
@@ -61,17 +73,21 @@ class FormValidator {
     int maxLength = maxPasswordLength,
   }) {
     final text = value ?? '';
-    if (text.isEmpty) return 'Wajib diisi.';
-    if (text.length < 8) return 'Minimal 8 karakter.';
-    if (text.length > maxLength) return 'Maksimal $maxLength karakter.';
+    if (text.isEmpty) return AppI18n.t('val_wajib_diisi');
+    if (text.length < 8) {
+      return AppI18n.t('val_min_karakter', params: {'min': 8});
+    }
+    if (text.length > maxLength) {
+      return AppI18n.t('val_maks_karakter', params: {'max': maxLength});
+    }
     if (!RegExp(r'[A-Z]').hasMatch(text)) {
-      return 'Harus mengandung minimal 1 huruf kapital.';
+      return AppI18n.t('val_sandi_kapital');
     }
     if (!RegExp(r'[0-9]').hasMatch(text)) {
-      return 'Harus mengandung minimal 1 angka.';
+      return AppI18n.t('val_sandi_angka');
     }
     if (!RegExp(r'[!@#\$%^&*(),.?":{}|<>_\-]').hasMatch(text)) {
-      return 'Harus mengandung minimal 1 simbol (contoh: @, #, !).';
+      return AppI18n.t('val_sandi_simbol');
     }
     return null;
   }
@@ -81,9 +97,11 @@ class FormValidator {
     String password, {
     int maxLength = maxPasswordLength,
   }) {
-    if (value == null || value.isEmpty) return 'Wajib diisi.';
-    if (value.length > maxLength) return 'Maksimal $maxLength karakter.';
-    if (value != password) return 'Konfirmasi kata sandi tidak cocok.';
+    if (value == null || value.isEmpty) return AppI18n.t('val_wajib_diisi');
+    if (value.length > maxLength) {
+      return AppI18n.t('val_maks_karakter', params: {'max': maxLength});
+    }
+    if (value != password) return AppI18n.t('val_konfirmasi_sandi_beda');
     return null;
   }
 
@@ -92,9 +110,11 @@ class FormValidator {
     int maxLength = maxEmailLength,
   }) {
     final text = value?.trim() ?? '';
-    if (text.isEmpty) return 'Wajib diisi.';
-    if (text.length > maxLength) return 'Maksimal $maxLength karakter.';
-    if (text.contains(' ')) return 'Tidak boleh mengandung spasi.';
+    if (text.isEmpty) return AppI18n.t('val_wajib_diisi');
+    if (text.length > maxLength) {
+      return AppI18n.t('val_maks_karakter', params: {'max': maxLength});
+    }
+    if (text.contains(' ')) return AppI18n.t('val_tanpa_spasi');
     return null;
   }
 
@@ -103,8 +123,10 @@ class FormValidator {
     int maxLength = maxPasswordLength,
   }) {
     final text = value ?? '';
-    if (text.isEmpty) return 'Wajib diisi.';
-    if (text.length > maxLength) return 'Maksimal $maxLength karakter.';
+    if (text.isEmpty) return AppI18n.t('val_wajib_diisi');
+    if (text.length > maxLength) {
+      return AppI18n.t('val_maks_karakter', params: {'max': maxLength});
+    }
     return null;
   }
 }

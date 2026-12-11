@@ -1,33 +1,20 @@
 /// Modul layanan analisis psikologis dan refleksi suasana hati harian.
 library;
 
+import '../core/l10n/app_i18n.dart';
 import '../models/mood/mood_detail.dart';
 import '../models/mood/mood_dimension.dart';
 import '../models/mood/mood_level.dart';
 import '../models/mood/mood_record.dart';
 
-/// Hasil analisis untuk satu dimensi emosi berdasarkan kelompok skor 2 poin
-/// (`1–2`, `3–4`, `5–6`, `7–8`, atau `9–10`).
+/// Hasil analisis untuk satu dimensi emosi berdasarkan kelompok skor.
 class MoodDimensionAnalysis {
-  /// Dimensi emosi yang dianalisis.
   final MoodDimension dimension;
-
-  /// Skor aktual yang diisi pengguna (`1–10`).
   final int score;
-
-  /// Batas atas kelompok poin 2 angka (`2`, `4`, `6`, `8`, atau `10`).
   final int bucketUpperBound;
-
-  /// Rentang skor dalam format teks (contoh: `'7–8'`).
   final String scoreRangeLabel;
-
-  /// Judul singkat kondisi dimensi pada rentang skor tersebut.
   final String headline;
-
-  /// Penjelasan reflektif mengenai kondisi emosi tersebut.
   final String insight;
-
-  /// Langkah kecil atau saran praktis yang relevan.
   final String suggestion;
 
   const MoodDimensionAnalysis({
@@ -43,26 +30,12 @@ class MoodDimensionAnalysis {
 
 /// Hasil sintesis analisis menyeluruh untuk satu catatan [MoodRecord].
 class MoodOverallAnalysis {
-  /// Tingkat keseimbangan keseluruhan ([MoodLevel]).
   final MoodLevel overallLevel;
-
-  /// Skor rata-rata keseimbangan pada rentang `1.0–10.0`.
   final double averageScore;
-
-  /// Judul ringkasan kondisi suasana hati hari tersebut.
   final String headline;
-
-  /// Narasi sintesis keseluruhan yang memadukan keseimbangan umum dan
-  /// sorotan dimensi emosi utama pengguna.
   final String summary;
-
-  /// Analisis dimensi positif paling menonjol (jika tersedia).
   final MoodDimensionAnalysis? positiveHighlight;
-
-  /// Analisis dimensi negatif yang paling perlu diperhatikan (jika skor >= 5).
   final MoodDimensionAnalysis? attentionHighlight;
-
-  /// Daftar lengkap analisis spesifik per dimensi pada catatan tersebut.
   final List<MoodDimensionAnalysis> dimensionAnalyses;
 
   const MoodOverallAnalysis({
@@ -78,18 +51,15 @@ class MoodOverallAnalysis {
 
 /// Kontrak layanan analisis suasana hati (siap diganti dengan AI/RAG di masa depan).
 abstract class MoodAnalysisService {
-  /// Menghasilkan [MoodDimensionAnalysis] untuk satu dimensi dan skor `1–10`.
   MoodDimensionAnalysis analyzeDimension(MoodDimension dimension, int score);
-
-  /// Menghasilkan [MoodOverallAnalysis] menyeluruh dari satu [MoodRecord].
   MoodOverallAnalysis analyzeRecord(MoodRecord record);
 }
 
-/// Implementasi berbasis aturan modular (7 dimensi × 5 interval 2 poin = 35 analisis).
+/// Implementasi berbasis aturan modular (mendukung skala 1–5 maupun 1–10
+/// serta ID dimensi dinamis dari Supabase).
 class RuleBasedMoodAnalysisService implements MoodAnalysisService {
   const RuleBasedMoodAnalysisService();
 
-  /// Mengelompokkan skor `1–10` ke batas atas interval 2 poin (`2, 4, 6, 8, 10`).
   static int bucketUpperBoundFor(int score) {
     final clamped = score.clamp(1, 10);
     if (clamped <= 2) return 2;
@@ -114,7 +84,19 @@ class RuleBasedMoodAnalysisService implements MoodAnalysisService {
     }
   }
 
-  /// Kamus 35 analisis (7 dimensi × 5 kelompok poin: 2, 4, 6, 8, 10).
+  static String _resolveMatrixKey(MoodDimension dimension) {
+    final probe =
+        '${dimension.dimensionId.toLowerCase()} ${dimension.label.toLowerCase()}';
+    if (probe.contains('bahagia')) return 'bahagia';
+    if (probe.contains('tenang')) return 'tenang';
+    if (probe.contains('puas')) return 'puas';
+    if (probe.contains('energi')) return 'energi';
+    if (probe.contains('cemas') || probe.contains('stres')) return 'cemas';
+    if (probe.contains('marah')) return 'marah';
+    if (probe.contains('sedih')) return 'sedih';
+    return dimension.dimensionId.toLowerCase();
+  }
+
   static const Map<String, Map<int, _BucketCopy>> _analysisMatrix = {
     'bahagia': {
       2: _BucketCopy(
@@ -314,16 +296,20 @@ class RuleBasedMoodAnalysisService implements MoodAnalysisService {
 
   @override
   MoodDimensionAnalysis analyzeDimension(MoodDimension dimension, int score) {
-    final upperBound = bucketUpperBoundFor(score);
-    final rangeLabel = _rangeLabelFor(upperBound);
-    final dimensionBuckets = _analysisMatrix[dimension.dimensionId];
+    final clamped = score.clamp(1, dimension.maxScore);
+    final normalizedToTen = dimension.maxScore <= 5 ? (clamped * 2) : clamped;
+    final upperBound = bucketUpperBoundFor(normalizedToTen);
+    final rangeLabel = dimension.maxScore <= 5
+        ? '$clamped/${dimension.maxScore}'
+        : _rangeLabelFor(upperBound);
+    final dimensionBuckets = _analysisMatrix[_resolveMatrixKey(dimension)];
     final copy =
         dimensionBuckets?[upperBound] ??
         _fallbackCopy(dimension: dimension, upperBound: upperBound);
 
     return MoodDimensionAnalysis(
       dimension: dimension,
-      score: score.clamp(1, dimension.maxScore),
+      score: clamped,
       bucketUpperBound: upperBound,
       scoreRangeLabel: rangeLabel,
       headline: copy.headline,
@@ -362,8 +348,12 @@ class RuleBasedMoodAnalysisService implements MoodAnalysisService {
         ? analyzeDimension(strongestPositive.dimension, strongestPositive.score)
         : null;
 
+    final negativeThreshold =
+        (highestNegative != null && highestNegative.dimension.maxScore <= 5)
+        ? 4
+        : 5;
     final attentionHighlight =
-        (highestNegative != null && highestNegative.score >= 5)
+        (highestNegative != null && highestNegative.score >= negativeThreshold)
         ? analyzeDimension(highestNegative.dimension, highestNegative.score)
         : null;
 
@@ -383,18 +373,13 @@ class RuleBasedMoodAnalysisService implements MoodAnalysisService {
   }
 
   String _overallHeadline(MoodLevel level) {
-    switch (level) {
-      case MoodLevel.veryLow:
-        return 'Batin Sedang Butuh Perhatian Lembut';
-      case MoodLevel.low:
-        return 'Ritme Emosi Sedang Melambat';
-      case MoodLevel.balance:
-        return 'Suasana Hati Berada di Titik Seimbang';
-      case MoodLevel.high:
-        return 'Keseimbangan Emosi Terjaga Baik';
-      case MoodLevel.veryHigh:
-        return 'Harmoni Batin Sangat Prima';
-    }
+    return switch (level) {
+      MoodLevel.veryLow => AppI18n.t('mood_ai_very_low_judul'),
+      MoodLevel.low => AppI18n.t('mood_ai_low_judul'),
+      MoodLevel.balance => AppI18n.t('mood_ai_balance_judul'),
+      MoodLevel.high => AppI18n.t('mood_ai_high_judul'),
+      MoodLevel.veryHigh => AppI18n.t('mood_ai_very_high_judul'),
+    };
   }
 
   String _composeOverallSummary({
@@ -434,13 +419,13 @@ class RuleBasedMoodAnalysisService implements MoodAnalysisService {
 
     if (positiveHighlight != null) {
       buffer.write(
-        'Aspek ${positiveHighlight.dimension.label} (${positiveHighlight.score}/10 — ${positiveHighlight.headline}) menjadi penopang utama hari ini. ',
+        'Aspek ${positiveHighlight.dimension.label} (${positiveHighlight.score}/${positiveHighlight.dimension.maxScore} — ${positiveHighlight.headline}) menjadi penopang utama hari ini. ',
       );
     }
 
     if (attentionHighlight != null) {
       buffer.write(
-        'Di sisi lain, ${attentionHighlight.dimension.label} (${attentionHighlight.score}/10 — ${attentionHighlight.headline}) perlu disadari dengan lembut. ${attentionHighlight.suggestion}',
+        'Di sisi lain, ${attentionHighlight.dimension.label} (${attentionHighlight.score}/${attentionHighlight.dimension.maxScore} — ${attentionHighlight.headline}) perlu disadari dengan lembut. ${attentionHighlight.suggestion}',
       );
     } else if (positiveHighlight != null) {
       buffer.write(positiveHighlight.suggestion);

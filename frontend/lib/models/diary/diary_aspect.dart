@@ -3,31 +3,14 @@ library;
 
 import 'package:flutter/material.dart';
 
-/// Merepresentasikan satu aspek kehidupan beserta ikon tematik, pertanyaan pemandu,
-/// dan deskripsinya.
 class DiaryAspect {
-  /// Pengenal unik aspek (Primary Key, contoh: `'god'`, `'beloved'`).
   final String aspectId;
-
-  /// Label singkat untuk badge/chip pada daftar & indikator progres (contoh: `'God'`).
   final String shortLabel;
-
-  /// Judul lengkap aspek tanpa nomor urut (contoh: `'Me & My God'`).
   final String title;
-
-  /// Pertanyaan reflektif utama yang memandu pengguna menulis.
   final String question;
-
-  /// Deskripsi atau teks petunjuk (*placeholder*) di dalam kotak input.
   final String description;
-
-  /// Ikon tematik yang mewakili aspek ini.
   final IconData icon;
-
-  /// Batas maksimal jumlah karakter yang dapat diisi pada aspek ini.
   final int maxChar;
-
-  /// Menentukan apakah aspek masih aktif digunakan untuk halaman baru.
   final bool isActive;
 
   const DiaryAspect({
@@ -41,7 +24,6 @@ class DiaryAspect {
     this.isActive = true,
   });
 
-  /// Daftar ID aspek aktif yang dimuat saat membuat halaman baru.
   static const List<String> activeAspectIds = [
     'god',
     'beloved',
@@ -50,14 +32,13 @@ class DiaryAspect {
     'passion',
   ];
 
-  /// Daftar master 5 aspek utama bawaan aplikasi **Gaya Hidup Teduh**.
   static const List<DiaryAspect> defaultMasterAspects = [
     DiaryAspect(
       aspectId: 'god',
       shortLabel: 'God',
       title: 'Me & My God',
       question: 'Apakah hari ini kau sudah bercakap-cakap dengan Tuhan?',
-      description: 'Sikap hatimu untuk menyapa Tuhan dengan penuh cinta hari ini. Pesan yang kau dapatkan pada waktu kau datang pada Tuhan dan berdoa. Peristiwa yang membuatmu merasa Tuhan sungguh hadir sangat dekat di hidupmu...',
+      description: 'Sikap hatimu untuk menyapa Tuhan dengan penuh cinta hari ini. Pesan yang kau dapatkan pada waktu kau datang pada Tuhan dan berdoa...',
       icon: Icons.auto_awesome_rounded,
     ),
     DiaryAspect(
@@ -65,7 +46,7 @@ class DiaryAspect {
       shortLabel: 'Beloved',
       title: 'Me & My Beloved',
       question: 'Apakah hari ini kau digerakkan Tuhan melakukan sesuatu untuk seseorang?',
-      description: 'Hal-hal yang kau lakukan untuk menunjukkan kasih dan perhatian kepada orang-orang di sekitarmu. Kegiatan yang kau lakukan untuk membangun waktu yang berkualitas bersama keluarga...',
+      description: 'Hal-hal yang kau lakukan untuk menunjukkan kasih dan perhatian kepada orang-orang di sekitarmu...',
       icon: Icons.favorite_outline_rounded,
     ),
     DiaryAspect(
@@ -94,14 +75,46 @@ class DiaryAspect {
     ),
   ];
 
-  static IconData _defaultIconForId(String id) {
-    for (final aspect in defaultMasterAspects) {
-      if (aspect.aspectId == id) return aspect.icon;
+  static String _deriveShortLabel(String category) {
+    final trimmed = category.trim();
+    if (trimmed.isEmpty) return 'Aspek';
+
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('me & my ')) {
+      return trimmed.substring(8).trim();
+    }
+    if (trimmed.contains('&')) {
+      return trimmed.split('&').first.trim();
+    }
+    return trimmed.split(' ').first.trim();
+  }
+
+  static IconData _resolveIcon(String id, String category) {
+    final probe = '${id.toLowerCase()} ${category.toLowerCase()}';
+    if (probe.contains('god') || probe.contains('syukur')) {
+      return Icons.auto_awesome_rounded;
+    }
+    if (probe.contains('beloved') ||
+        probe.contains('relasi') ||
+        probe.contains('sosial')) {
+      return Icons.favorite_outline_rounded;
+    }
+    if (probe.contains('feeling') ||
+        probe.contains('emosi') ||
+        probe.contains('pikiran')) {
+      return Icons.sentiment_satisfied_alt_rounded;
+    }
+    if (probe.contains('lifestyle') ||
+        probe.contains('aktivitas') ||
+        probe.contains('energi')) {
+      return Icons.spa_outlined;
+    }
+    if (probe.contains('passion')) {
+      return Icons.local_fire_department_outlined;
     }
     return Icons.edit_note_rounded;
   }
 
-  /// Membuat salinan [DiaryAspect] dengan pembaruan properti tertentu.
   DiaryAspect copyWith({
     String? aspectId,
     String? shortLabel,
@@ -124,30 +137,29 @@ class DiaryAspect {
     );
   }
 
-  /// Memetakan respons JSON API menjadi objek [DiaryAspect].
   factory DiaryAspect.fromJson(Map<String, dynamic> json) {
-    final id = json['aspect_id']?.toString() ?? '';
+    final id = (json['id'] ?? json['aspect_id'] ?? '').toString();
+    final title = (json['aspect_category'] ?? json['title'] ?? '').toString();
+    final rawShort = json['short_label']?.toString().trim() ?? '';
+
     return DiaryAspect(
       aspectId: id,
-      shortLabel: json['short_label']?.toString() ?? '',
-      title: json['title']?.toString() ?? '',
+      shortLabel: rawShort.isNotEmpty ? rawShort : _deriveShortLabel(title),
+      title: title,
       question: json['question']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
-      icon: _defaultIconForId(id),
+      icon: _resolveIcon(id, title),
       maxChar: json['max_char'] as int? ?? 1000,
       isActive: json['is_active'] as bool? ?? true,
     );
   }
 
-  /// Mengonversi objek [DiaryAspect] menjadi format JSON.
   Map<String, dynamic> toJson() {
     return {
-      'aspect_id': aspectId,
-      'short_label': shortLabel,
-      'title': title,
+      'id': aspectId,
+      'aspect_category': title,
       'question': question,
       'description': description,
-      'max_char': maxChar,
       'is_active': isActive,
     };
   }

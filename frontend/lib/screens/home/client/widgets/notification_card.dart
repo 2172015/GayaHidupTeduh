@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/teduh_theme_extension.dart';
 import '../../../../models/common/app_notification.dart';
@@ -12,13 +13,8 @@ import '../../../../widgets/cards/default_card.dart';
 /// saat kosong, dan beranimasi memanjang ke kiri menjadi *bubble pill* dengan indikator
 /// angka (maksimal `99+`) di pojok kanan atas lonceng saat ada notifikasi.
 class HomeNotificationTrigger extends StatelessWidget {
-  /// Jumlah notifikasi belum dibaca.
   final int unreadCount;
-
-  /// Status apakah panel dropdown notifikasi sedang terbuka.
   final bool isExpanded;
-
-  /// Aksi saat tombol ikon (kosong) atau *bubble pill* diketuk.
   final VoidCallback onTap;
 
   const HomeNotificationTrigger({
@@ -69,7 +65,7 @@ class HomeNotificationTrigger extends StatelessWidget {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            'Notifikasi',
+                            context.tr('notif_tombol'),
                             style: textTheme.bodySmall?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: AppColors.forestGreen,
@@ -108,7 +104,6 @@ class HomeNotificationTrigger extends StatelessWidget {
           ),
         ),
 
-        // Indikator angka di pojok kanan atas lonceng (maks 99+)
         if (hasUnread)
           Positioned(
             top: -4,
@@ -140,25 +135,13 @@ class HomeNotificationTrigger extends StatelessWidget {
   }
 }
 
-/// Panel dropdown melayang (*overlay*) yang turun dari bubble notifikasi
-/// untuk menampilkan maksimal [maxPreviewItems] notifikasi teratas tanpa header ganda.
+/// Panel dropdown melayang (*overlay*) yang turun dari bubble notifikasi.
 class NotificationCard extends StatelessWidget {
-  /// Menentukan apakah panel ditampilkan (`true`) atau disembunyikan (`false`).
   final bool isActive;
-
-  /// Menentukan apakah item dapat diketuk (`true`) atau nonaktif (`false`).
   final bool isEnabled;
-
-  /// Daftar notifikasi belum dibaca yang akan diringkas.
   final List<AppNotification> unreadNotifications;
-
-  /// Batas maksimal item notifikasi yang ditampilkan (default: `3`).
   final int maxPreviewItems;
-
-  /// Callback ketika salah satu item notifikasi diketuk.
   final ValueChanged<AppNotification> onNotificationTap;
-
-  /// Callback ketika tombol **"Lihat Semua Notifikasi"** diketuk.
   final VoidCallback onSeeAllPressed;
 
   const NotificationCard({
@@ -290,7 +273,7 @@ class NotificationCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              child: const Text('Lihat Semua Notifikasi'),
+              child: Text(context.tr('notif_lihat_semua')),
             ),
           ),
         ],
