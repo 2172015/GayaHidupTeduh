@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import '../../../core/l10n/app_i18n.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/diary/diary_aspect.dart';
+import '../../../services/diary_service.dart';
 import '../../../widgets/sections/default_section.dart';
+import 'diary_aspect_info_sheet.dart';
 
 /// Bagian pertanyaan satu [DiaryAspect] beserta area refleksinya pada
-/// [DiaryScreen] / [DiaryFormScreen] (`isReadOnly: false`) maupun [DiaryDetailScreen] (`isReadOnly: true`).
+/// [DiaryScreen] (`isReadOnly: false`) maupun [DiaryDetailScreen] (`isReadOnly: true`).
 class DiaryAspectSection extends DefaultSection {
   final DiaryAspect aspect;
   final TextEditingController? controller;
@@ -34,16 +36,87 @@ class DiaryAspectSection extends DefaultSection {
          dividerHorizontalPadding: 0,
        );
 
-  String _resolveQuestion(BuildContext context) {
-    final key = 'diary_q_${aspect.aspectId.toLowerCase()}';
-    final translated = context.tr(key);
-    return translated == key ? aspect.question : translated;
-  }
+  Widget _buildEditorField(
+    BuildContext context,
+    TextTheme textTheme,
+    int effectiveMaxChar,
+    String text,
+  ) {
+    final minChars = DiaryService.minCharsPerAspect;
+    final trimmedLen = text.trim().length;
+    final isTooShort = trimmedLen > 0 && trimmedLen < minChars;
+    final remaining = (minChars - trimmedLen).clamp(0, minChars);
+    final isNearLimit = text.length >= (effectiveMaxChar * 0.9);
 
-  String _resolveDescription(BuildContext context) {
-    final key = 'diary_d_${aspect.aspectId.toLowerCase()}';
-    final translated = context.tr(key);
-    return translated == key ? aspect.description : translated;
+    final borderColor = isTooShort
+        ? AppColors.errorRed.withValues(alpha: 0.55)
+        : (isFilled && !isTooShort)
+        ? AppColors.forestGreen.withValues(alpha: 0.35)
+        : AppColors.forestGreen.withValues(alpha: 0.16);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 145),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          decoration: BoxDecoration(
+            color: AppColors.offWhite,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+          ),
+          child: TextField(
+            controller: controller,
+            enabled: isEnabled,
+            maxLines: null,
+            minLines: 5,
+            maxLength: effectiveMaxChar,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            style: textTheme.bodyLarge?.copyWith(height: 1.55),
+            decoration: InputDecoration(
+              hintText: context.tr('diary_hint_refleksi'),
+              hintStyle: textTheme.bodyMedium?.copyWith(
+                color: AppColors.mutedText.withValues(alpha: 0.8),
+              ),
+              counterText: '',
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: isTooShort
+                  ? Text(
+                      context.tr(
+                        'diary_guard_min_karakter',
+                        params: {'min': minChars, 'remaining': remaining},
+                      ),
+                      style: textTheme.labelSmall?.copyWith(
+                        color: AppColors.errorRed,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            Text(
+              '${text.length}/$effectiveMaxChar',
+              style: textTheme.labelSmall?.copyWith(
+                fontWeight: isNearLimit ? FontWeight.w600 : FontWeight.w400,
+                color: isNearLimit ? AppColors.errorRed : AppColors.mutedText,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   @override
@@ -51,6 +124,10 @@ class DiaryAspectSection extends DefaultSection {
     final textTheme = Theme.of(context).textTheme;
     final hasReadText = readOnlyText != null && readOnlyText!.trim().isNotEmpty;
     final effectiveMaxChar = maxChar ?? aspect.maxChar;
+    final hasGuideDescription = DiaryAspectInfoSheet.resolveDescription(
+      context,
+      aspect,
+    ).trim().isNotEmpty;
 
     // Mode Baca + Kosong: tampil ringkas tanpa pertanyaan pemandu
     if (isReadOnly && !hasReadText) {
@@ -114,7 +191,7 @@ class DiaryAspectSection extends DefaultSection {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Baris Judul dengan Lencana Ikon Tematik (kategori tetap Bahasa Inggris)
+        // Baris Judul dengan Lencana Ikon Tematik + Tombol Informasi Panduan
         Row(
           children: [
             AnimatedContainer(
@@ -129,81 +206,45 @@ class DiaryAspectSection extends DefaultSection {
             ),
             const SizedBox(width: 12),
             Expanded(child: Text(aspect.title, style: textTheme.titleMedium)),
+            if (!isReadOnly && hasGuideDescription)
+              IconButton(
+                tooltip: context.tr('diary_info_panduan_tooltip'),
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                onPressed: () => DiaryAspectInfoSheet.show(context, aspect),
+                icon: Icon(
+                  Icons.info_outline_rounded,
+                  size: 20,
+                  color: AppColors.forestGreen.withValues(alpha: 0.68),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 8),
 
         // Pertanyaan Pemandu (terlokalisasi)
-        Text(_resolveQuestion(context), style: questionStyle),
+        Text(
+          DiaryAspectInfoSheet.resolveQuestion(context, aspect),
+          style: questionStyle,
+        ),
         SizedBox(height: isReadOnly ? 14 : 12),
 
         // Area Isi Refleksi
         if (isReadOnly)
           Text(readOnlyText!, style: textTheme.bodyLarge)
+        else if (controller != null)
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller!,
+            builder: (context, value, _) => _buildEditorField(
+              context,
+              textTheme,
+              effectiveMaxChar,
+              value.text,
+            ),
+          )
         else
-          Container(
-            width: double.infinity,
-            constraints: const BoxConstraints(minHeight: 145),
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-            decoration: BoxDecoration(
-              color: AppColors.offWhite,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isFilled
-                    ? AppColors.forestGreen.withValues(alpha: 0.35)
-                    : AppColors.forestGreen.withValues(alpha: 0.16),
-              ),
-            ),
-            child: TextField(
-              controller: controller,
-              enabled: isEnabled,
-              maxLines: null,
-              minLines: 5,
-              maxLength: effectiveMaxChar,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.sentences,
-              style: textTheme.bodyLarge?.copyWith(height: 1.55),
-              buildCounter:
-                  (
-                    context, {
-                    required currentLength,
-                    required isFocused,
-                    required maxLength,
-                  }) {
-                    final limit = maxLength ?? effectiveMaxChar;
-                    final isNearLimit = currentLength >= (limit * 0.9);
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          '$currentLength/$limit',
-                          style: textTheme.labelSmall?.copyWith(
-                            fontWeight: isNearLimit
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color: isNearLimit
-                                ? AppColors.errorRed
-                                : AppColors.mutedText,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-              decoration: InputDecoration(
-                hintText: _resolveDescription(context),
-                hintMaxLines: 8,
-                hintStyle: textTheme.bodyMedium?.copyWith(
-                  color: AppColors.mutedText.withValues(alpha: 0.85),
-                ),
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
-          ),
+          _buildEditorField(context, textTheme, effectiveMaxChar, ''),
       ],
     );
   }

@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../models/user/user_model.dart';
+import '../../screens/admin/admin_master_account_screen.dart';
+import '../../screens/admin/admin_transactions_screen.dart';
+import '../../screens/admin/admin_users_screen.dart';
 import '../../screens/auth/login_screen.dart';
 import '../../screens/auth/register_screen.dart';
 import '../../screens/booking/counselor_list_screen.dart';
 import '../../screens/counseling/client/counseling_screen.dart';
 import '../../screens/counseling/counselor/counselor_sessions_screen.dart';
 import '../../screens/diary/client/diary_screen.dart';
+import '../../screens/home/admin/admin_dashboard_screen.dart';
 import '../../screens/home/client/home_screen.dart';
 import '../../screens/home/counselor/counselor_dashboard_screen.dart';
 import '../../screens/mood/client/mood_history_screen.dart';
@@ -14,7 +18,8 @@ import '../../screens/profile/client/profile_screen.dart';
 import '../../screens/profile/counselor/counselor_account_screen.dart';
 import '../../screens/schedule/counselor/counselor_schedule_screen.dart';
 import '../../services/auth_service.dart';
-import '../../services/counseling_service.dart';
+import '../../services/booking_service.dart';
+import '../config/supabase_config.dart';
 
 class AppNavigator {
   AppNavigator._();
@@ -23,22 +28,37 @@ class AppNavigator {
   static UserModel? get currentUser => _currentUser;
 
   static String _currentFullname = 'User';
-  static String _currentUserId = '278392';
+  static String _currentUserId = '';
+  static String _currentCounselorId = '';
 
-  static String get currentUserId => _currentUserId;
+  static String get currentUserId => _currentUserId.isNotEmpty
+      ? _currentUserId
+      : (SupabaseConfig.client.auth.currentUser?.id ?? '');
+
   static String get currentFullname => _currentFullname;
 
-  static String _currentCounselorId = 'c2';
-  static String get currentCounselorId => _currentCounselorId;
+  static String? _currentAvatarAsset;
+  static String? get currentAvatarAsset =>
+      _currentAvatarAsset ?? _currentUser?.profilePicture;
+
+  static String get currentCounselorId => _currentCounselorId.isNotEmpty
+      ? _currentCounselorId
+      : (SupabaseConfig.client.auth.currentUser?.id ?? '');
 
   static void setActiveUser({
     required String fullname,
-    String userId = '278392',
+    String userId = '',
+    String? avatarAsset,
   }) {
     if (fullname.trim().isNotEmpty) {
       _currentFullname = fullname.trim();
     }
-    _currentUserId = userId;
+    if (userId.trim().isNotEmpty) {
+      _currentUserId = userId.trim();
+    }
+    if (avatarAsset != null && avatarAsset.trim().isNotEmpty) {
+      _currentAvatarAsset = avatarAsset.trim();
+    }
   }
 
   static void setActiveSession(UserModel user) {
@@ -47,6 +67,7 @@ class AppNavigator {
     _currentFullname = user.fullName.trim().isNotEmpty
         ? user.fullName.trim()
         : user.username;
+    _currentAvatarAsset = user.profilePicture;
     if (user.role.isCounselor) {
       _currentCounselorId = user.id;
     }
@@ -57,6 +78,7 @@ class AppNavigator {
     _currentUserId = '';
     _currentFullname = 'User';
     _currentCounselorId = '';
+    _currentAvatarAsset = null;
   }
 
   /// Arahkan user otomatis sesuai role (`client`, `counselor`, `admin`)
@@ -69,31 +91,7 @@ class AppNavigator {
     }
 
     if (user.role.isAdmin) {
-      // Sementara sebelum AdminDashboardScreen dibuat
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => Scaffold(
-            appBar: AppBar(title: const Text('Dashboard Admin')),
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Login Admin berhasil: ${user.fullName} (${user.userCode})',
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => logout(context),
-                    child: const Text('Keluar'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        (route) => false,
-      );
+      toAdminDashboard(context);
       return;
     }
 
@@ -151,7 +149,7 @@ class AppNavigator {
   static void toDiary(BuildContext context) {
     Navigator.pushAndRemoveUntil(
       context,
-      _buildTabRoute(DiaryScreen(userId: _currentUserId)),
+      _buildTabRoute(DiaryScreen(userId: currentUserId)),
       (route) => false,
     );
   }
@@ -160,7 +158,7 @@ class AppNavigator {
     return Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => MoodHistoryScreen(userId: _currentUserId),
+        builder: (_) => MoodHistoryScreen(userId: currentUserId),
       ),
     );
   }
@@ -184,20 +182,18 @@ class AppNavigator {
   static void toCounseling(BuildContext context) {
     Navigator.pushAndRemoveUntil(
       context,
-      _buildTabRoute(CounselingScreen(userId: _currentUserId)),
+      _buildTabRoute(CounselingScreen(userId: currentUserId)),
       (route) => false,
     );
   }
 
   static Future<void> toBookSession(BuildContext context) {
-    final service = MockCounselingService()..clearCart();
+    final service = SupabaseBookingService()..clearCart();
     return Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => CounselorListScreen(
-          userId: _currentUserId,
-          counselingService: service,
-        ),
+        builder: (_) =>
+            CounselorListScreen(userId: currentUserId, bookingService: service),
       ),
     );
   }
@@ -205,7 +201,7 @@ class AppNavigator {
   static void toProfile(BuildContext context) {
     Navigator.pushAndRemoveUntil(
       context,
-      _buildTabRoute(ProfileScreen(userId: _currentUserId)),
+      _buildTabRoute(ProfileScreen(userId: currentUserId)),
       (route) => false,
     );
   }
@@ -224,10 +220,14 @@ class AppNavigator {
   static void setActiveCounselor({
     required String counselorId,
     required String fullname,
+    String? avatarAsset,
   }) {
     _currentCounselorId = counselorId;
     if (fullname.trim().isNotEmpty) {
       _currentFullname = fullname.trim();
+    }
+    if (avatarAsset != null && avatarAsset.trim().isNotEmpty) {
+      _currentAvatarAsset = avatarAsset.trim();
     }
   }
 
@@ -256,9 +256,7 @@ class AppNavigator {
   static void toCounselorDashboard(BuildContext context) {
     Navigator.pushAndRemoveUntil(
       context,
-      _buildTabRoute(
-        CounselorDashboardScreen(counselorId: _currentCounselorId),
-      ),
+      _buildTabRoute(CounselorDashboardScreen(counselorId: currentCounselorId)),
       (route) => false,
     );
   }
@@ -266,7 +264,7 @@ class AppNavigator {
   static void toCounselorSessions(BuildContext context) {
     Navigator.pushAndRemoveUntil(
       context,
-      _buildTabRoute(CounselorSessionsScreen(counselorId: _currentCounselorId)),
+      _buildTabRoute(CounselorSessionsScreen(counselorId: currentCounselorId)),
       (route) => false,
     );
   }
@@ -274,7 +272,7 @@ class AppNavigator {
   static void toCounselorSchedule(BuildContext context) {
     Navigator.pushAndRemoveUntil(
       context,
-      _buildTabRoute(CounselorScheduleScreen(counselorId: _currentCounselorId)),
+      _buildTabRoute(CounselorScheduleScreen(counselorId: currentCounselorId)),
       (route) => false,
     );
   }
@@ -282,7 +280,73 @@ class AppNavigator {
   static void toCounselorProfile(BuildContext context) {
     Navigator.pushAndRemoveUntil(
       context,
-      _buildTabRoute(CounselorAccountScreen(counselorId: _currentCounselorId)),
+      _buildTabRoute(CounselorAccountScreen(counselorId: currentCounselorId)),
+      (route) => false,
+    );
+  }
+
+  static void onAdminBottomNavTapped(
+    BuildContext context, {
+    required int currentIndex,
+    required int targetIndex,
+  }) {
+    if (currentIndex == targetIndex) return;
+    switch (targetIndex) {
+      case 0:
+        toAdminDashboard(context);
+        break;
+      case 1:
+        toAdminUsers(context);
+        break;
+      case 2:
+        toAdminTransactions(context);
+        break;
+      case 3:
+        toAdminMasterAccount(context);
+        break;
+    }
+  }
+
+  static void toAdminDashboard(BuildContext context) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      _buildTabRoute(const AdminDashboardScreen()),
+      (route) => false,
+    );
+  }
+
+  static void toAdminUsers(
+    BuildContext context, {
+    String? initialRoleId,
+    bool initialOnlyPendingVerification = false,
+  }) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      _buildTabRoute(
+        AdminUsersScreen(
+          initialRoleId: initialRoleId,
+          initialOnlyPendingVerification: initialOnlyPendingVerification,
+        ),
+      ),
+      (route) => false,
+    );
+  }
+
+  static void toAdminTransactions(
+    BuildContext context, {
+    String? initialStatus,
+  }) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      _buildTabRoute(AdminTransactionsScreen(initialStatus: initialStatus)),
+      (route) => false,
+    );
+  }
+
+  static void toAdminMasterAccount(BuildContext context) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      _buildTabRoute(const AdminMasterAccountScreen()),
       (route) => false,
     );
   }

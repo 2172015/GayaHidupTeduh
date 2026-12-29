@@ -3,16 +3,13 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/mood/mood_level.dart';
 import '../../../../widgets/display/pill.dart';
 
-/// Menampilkan 5 [Pill] ekspresi ([MoodLevel]) dan skor rata-rata keseimbangan `1–5`.
 class MoodLevelIndicator extends StatelessWidget {
-  /// Skor rata-rata keseimbangan seluruh dimensi (`1.0–5.0`).
   final double averageScore;
-
-  /// Batas maksimal skala (default `5`).
   final int maxScore;
 
   const MoodLevelIndicator({
@@ -20,6 +17,16 @@ class MoodLevelIndicator extends StatelessWidget {
     required this.averageScore,
     this.maxScore = 5,
   });
+
+  String _localizedMoodLevel(BuildContext context, MoodLevel level) {
+    return switch (level) {
+      MoodLevel.veryLow => context.tr('mood_level_sangat_rendah'),
+      MoodLevel.low => context.tr('mood_level_rendah'),
+      MoodLevel.balance => context.tr('mood_level_seimbang'),
+      MoodLevel.high => context.tr('mood_level_baik'),
+      MoodLevel.veryHigh => context.tr('mood_level_sangat_baik'),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +75,7 @@ class MoodLevelIndicator extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      level.label,
+                      _localizedMoodLevel(context, level),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -87,7 +94,10 @@ class MoodLevelIndicator extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         Text(
-          'Keseimbangan Hari Ini: ${clampedAvg.toStringAsFixed(1)} / $maxScore',
+          context.tr(
+            'mood_keseimbangan_hari_ini',
+            params: {'score': clampedAvg.toStringAsFixed(1), 'max': maxScore},
+          ),
           style: textTheme.bodySmall?.copyWith(
             fontWeight: FontWeight.w600,
             color: AppColors.forestGreen.withValues(alpha: 0.85),

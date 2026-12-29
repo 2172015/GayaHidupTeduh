@@ -3,13 +3,12 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/user/voucher.dart';
 import '../../../../widgets/cards/default_card.dart';
 import '../../../../widgets/display/pill.dart';
 
-/// Menampilkan voucher diskon berbentuk tiket dengan potongan kiri-kanan,
-/// kode promo, dan tombol aksi penggunaan.
 class VoucherTicketCard extends DefaultCard {
   final Voucher voucher;
   final VoidCallback? onUsePressed;
@@ -32,18 +31,28 @@ class VoucherTicketCard extends DefaultCard {
     final textTheme = Theme.of(context).textTheme;
     final isAvailable = voucher.isAvailable;
     final isPercentage = voucher.discountType == VoucherDiscountType.percentage;
+    final isFreeSession =
+        voucher.discountType == VoucherDiscountType.freeSession;
 
     final leftBandColor = !isAvailable
         ? const Color(0xFFE5E3DC)
+        : isFreeSession
+        ? AppColors.forestGreen
         : isPercentage
         ? const Color(0xFFE9D8A6)
         : const Color(0xFFDCEAD1);
 
     final iconColor = !isAvailable
         ? AppColors.mutedText
+        : isFreeSession
+        ? AppColors.sand
         : isPercentage
         ? const Color(0xFF9C7A3C)
         : AppColors.forestGreen;
+
+    final statusLabel = voucher.isUsed
+        ? context.tr('voucher_status_terpakai')
+        : context.tr('voucher_status_kedaluwarsa');
 
     return IntrinsicHeight(
       child: Row(
@@ -58,8 +67,10 @@ class VoucherTicketCard extends DefaultCard {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  Icons.confirmation_number_rounded,
-                  size: 32,
+                  isFreeSession
+                      ? Icons.card_giftcard_rounded
+                      : Icons.confirmation_number_rounded,
+                  size: 30,
                   color: iconColor,
                 ),
                 const SizedBox(height: 6),
@@ -69,6 +80,7 @@ class VoucherTicketCard extends DefaultCard {
                   style: textTheme.labelSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: iconColor,
+                    height: 1.2,
                   ),
                 ),
               ],
@@ -102,35 +114,40 @@ class VoucherTicketCard extends DefaultCard {
                           : AppColors.mutedText,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    voucher.description,
-                    style: textTheme.bodySmall?.copyWith(
-                      color: isAvailable
-                          ? AppColors.bodyText
-                          : AppColors.mutedText,
+                  if (voucher.description.trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      voucher.description,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: isAvailable
+                            ? AppColors.bodyText
+                            : AppColors.mutedText,
+                      ),
                     ),
-                  ),
+                  ],
                   const SizedBox(height: 6),
                   Text(voucher.formattedExpiry, style: textTheme.labelSmall),
                   const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Pill(
-                        label: voucher.code,
-                        backgroundColor: AppColors.warmIvory,
-                        foregroundColor: AppColors.mutedText,
-                        borderColor: AppColors.forestGreen.withValues(
-                          alpha: 0.2,
-                        ),
-                        borderRadius: 10,
-                        fontSize: 11,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 3,
+                      Flexible(
+                        child: Pill(
+                          label: voucher.code,
+                          backgroundColor: AppColors.warmIvory,
+                          foregroundColor: AppColors.mutedText,
+                          borderColor: AppColors.forestGreen.withValues(
+                            alpha: 0.2,
+                          ),
+                          borderRadius: 10,
+                          fontSize: 11,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       if (isAvailable)
                         SizedBox(
                           height: 32,
@@ -142,15 +159,15 @@ class VoucherTicketCard extends DefaultCard {
                                 horizontal: 16,
                               ),
                             ),
-                            child: const Text(
-                              'Pakai',
-                              style: TextStyle(fontSize: 12.5),
+                            child: Text(
+                              context.tr('voucher_tombol_pakai'),
+                              style: const TextStyle(fontSize: 12.5),
                             ),
                           ),
                         )
                       else
                         Pill(
-                          label: voucher.isUsed ? 'Terpakai' : 'Kedaluwarsa',
+                          label: statusLabel,
                           backgroundColor: voucher.isUsed
                               ? const Color(0xFFD8E8C8)
                               : const Color(0xFFF8C6C6),

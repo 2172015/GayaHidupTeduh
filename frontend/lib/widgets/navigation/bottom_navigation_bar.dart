@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/theme/app_colors.dart';
 
 class TeduhBottomNav extends StatelessWidget {
@@ -14,26 +15,26 @@ class TeduhBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icons = [
+    final items = [
       (
         icon: Icons.home_outlined,
         activeIcon: Icons.home_rounded,
-        label: 'Home',
+        label: context.tr('nav_beranda'),
       ),
       (
         icon: Icons.menu_book_outlined,
         activeIcon: Icons.menu_book_rounded,
-        label: 'Diary',
+        label: context.tr('nav_diary'),
       ),
       (
         icon: Icons.volunteer_activism_outlined,
         activeIcon: Icons.volunteer_activism_rounded,
-        label: 'Counseling',
+        label: context.tr('nav_konseling'),
       ),
       (
         icon: Icons.person_outline_rounded,
         activeIcon: Icons.person_rounded,
-        label: 'Profile',
+        label: context.tr('nav_profil'),
       ),
     ];
 
@@ -53,8 +54,8 @@ class TeduhBottomNav extends StatelessWidget {
         child: SizedBox(
           height: 68,
           child: Row(
-            children: List.generate(icons.length, (index) {
-              final item = icons[index];
+            children: List.generate(items.length, (index) {
+              final item = items[index];
               final isSelected = index == currentIndex;
 
               return Expanded(
@@ -88,6 +89,8 @@ class TeduhBottomNav extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: isSelected

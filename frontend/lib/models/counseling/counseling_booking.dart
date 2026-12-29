@@ -1,7 +1,7 @@
+import '../common/payment_method_type.dart';
 import 'booking_slot_item.dart';
 import 'counseling_session_status.dart';
 import 'counselor_note.dart';
-import '../common/payment_method_type.dart';
 
 class CounselingBooking {
   final String sessionId;
@@ -16,6 +16,12 @@ class CounselingBooking {
   final String? userReview;
   final DateTime createdAt;
 
+  /// Metadata transaksi untuk pembayaran Midtrans & rincian biaya.
+  final String? transactionId;
+  final int discountAmount;
+  final int? totalPayment;
+  final DateTime? paymentExpiresAt;
+
   const CounselingBooking({
     required this.sessionId,
     required this.userId,
@@ -28,6 +34,10 @@ class CounselingBooking {
     this.userRating,
     this.userReview,
     required this.createdAt,
+    this.transactionId,
+    this.discountAmount = 0,
+    this.totalPayment,
+    this.paymentExpiresAt,
   });
 
   bool get isMultiSession => items.length > 1;
@@ -48,7 +58,17 @@ class CounselingBooking {
     return DateTime.now().isAfter(sessionEndAt.add(const Duration(hours: 48)));
   }
 
+  /// Subtotal seluruh slot sesi sebelum diskon voucher.
   int get totalAmount => items.fold<int>(0, (sum, item) => sum + item.fee);
+
+  /// Nominal akhir yang harus dibayar setelah dikurangi diskon voucher.
+  int get payableAmount =>
+      totalPayment ?? (totalAmount - discountAmount).clamp(0, totalAmount);
+
+  bool get isPaymentExpired =>
+      status == CounselingSessionStatus.pendingPayment &&
+      paymentExpiresAt != null &&
+      DateTime.now().isAfter(paymentExpiresAt!);
 
   CounselingBooking copyWith({
     String? sessionId,
@@ -62,6 +82,10 @@ class CounselingBooking {
     int? userRating,
     String? userReview,
     DateTime? createdAt,
+    String? transactionId,
+    int? discountAmount,
+    int? totalPayment,
+    DateTime? paymentExpiresAt,
   }) {
     return CounselingBooking(
       sessionId: sessionId ?? this.sessionId,
@@ -75,6 +99,10 @@ class CounselingBooking {
       userRating: userRating ?? this.userRating,
       userReview: userReview ?? this.userReview,
       createdAt: createdAt ?? this.createdAt,
+      transactionId: transactionId ?? this.transactionId,
+      discountAmount: discountAmount ?? this.discountAmount,
+      totalPayment: totalPayment ?? this.totalPayment,
+      paymentExpiresAt: paymentExpiresAt ?? this.paymentExpiresAt,
     );
   }
 }

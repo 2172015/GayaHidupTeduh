@@ -1,20 +1,24 @@
-/// Halaman kalender jadwal 7 hari POV Konselor (gaya Google Calendar Mobile).
+/// Halaman kalender jadwal 7 hari POV Konselor dengan tombol Grup Jadwal aktif.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/config/supabase_config.dart';
+import '../../../core/l10n/app_date_formatter.dart';
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/counseling/counseling_schedule.dart';
 import '../../../models/counseling/counselor_schedule_template.dart';
 import '../../../models/user/user_profile.dart';
 import '../../../services/counseling_service.dart';
+import '../../../services/profile_service.dart';
 import '../../../widgets/layout/teduh_page_header.dart';
 import '../../../widgets/layout/teduh_scaffold.dart';
+import '../../../widgets/navigation/counselor_bottom_nav.dart';
 import '../../counseling/counselor/counselor_client_detail_screen.dart';
 import 'create_schedule_preset_screen.dart';
-import '../../../widgets/navigation/counselor_bottom_nav.dart';
 import 'widgets/saved_presets_sheet.dart';
 import 'widgets/schedule_slot_detail_sheet.dart';
 import 'widgets/schedule_week_grid.dart';
@@ -22,11 +26,13 @@ import 'widgets/schedule_week_grid.dart';
 class CounselorScheduleScreen extends StatefulWidget {
   final String counselorId;
   final CounselingService? counselingService;
+  final ProfileService? profileService;
 
   const CounselorScheduleScreen({
     super.key,
-    this.counselorId = 'c2',
+    this.counselorId = '',
     this.counselingService,
+    this.profileService,
   });
 
   @override
@@ -36,33 +42,29 @@ class CounselorScheduleScreen extends StatefulWidget {
 
 class _CounselorScheduleScreenState extends State<CounselorScheduleScreen> {
   static const double _sheetTopRadius = 28.0;
-  static const List<String> _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
 
   late final CounselingService _counselingService;
+  late final ProfileService _profileService;
   late DateTime _weekStart;
 
   UserProfile? _counselor;
   List<CounselingSchedule> _schedules = [];
-  List<CounselorScheduleTemplate> _savedTemplates = [];
+  List<ScheduleGroupSummary> _activeGroups = [];
   bool _isLoading = true;
+  bool _hasError = false;
+
+  String get _effectiveCounselorId {
+    final trimmed = widget.counselorId.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    return SupabaseConfig.client.auth.currentUser?.id ?? '';
+  }
 
   @override
   void initState() {
     super.initState();
-    _counselingService = widget.counselingService ?? MockCounselingService();
+    _counselingService =
+        widget.counselingService ?? SupabaseCounselingService();
+    _profileService = widget.profileService ?? SupabaseProfileService();
     _weekStart = _sundayOfWeek(DateTime.now());
     _loadData();
   }
@@ -75,52 +77,110 @@ class _CounselorScheduleScreenState extends State<CounselorScheduleScreen> {
   List<DateTime> get _weekDates =>
       List.generate(7, (i) => _weekStart.add(Duration(days: i)));
 
-  String get _weekRangeLabel {
+  String _weekRangeLabel(BuildContext context) {
     final first = _weekDates.first;
     final last = _weekDates.last;
     if (first.month == last.month) {
-      return '${first.day}–${last.day} ${_months[first.month - 1]} ${first.year}';
+      return '${first.day}–${last.day} '
+          '${AppDateFormatter.monthShort(first.month, context: context)} '
+          '${first.year}';
     }
-    return '${first.day} ${_months[first.month - 1]} – ${last.day} ${_months[last.month - 1]} ${last.year}';
+    return '${first.day} ${AppDateFormatter.monthShort(first.month, context: context)} – '
+        '${last.day} ${AppDateFormatter.monthShort(last.month, context: context)} '
+        '${last.year}';
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final counselors = _counselingService.getCounselors();
-    final matched =
-        counselors.where((c) => c.id == widget.counselorId).firstOrNull ??
-        counselors.first;
+  Future<void> _loadData({bool showFullLoader = true}) async {
+    if (showFullLoader) {
+      setState(() {
+        _isLoading = true;
+        _hasError = false;
+      });
+    }
 
-    final schedules = await _counselingService.getCounselorSchedules(
-      matched.id,
-    );
-    final templates = await _counselingService.getSavedScheduleTemplates(
-      matched.id,
-    );
+    try {
+      final targetId = _effectiveCounselorId;
+      if (targetId.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _isLoading = false;
+          _hasError = true;
+        });
+        return;
+      }
 
-    if (!mounted) return;
-    setState(() {
-      _counselor = matched;
-      _schedules = schedules
+      final (counselorProfile, schedules, templates) = await (
+        _profileService.getProfile(targetId),
+        _counselingService.getCounselorSchedules(targetId),
+        _counselingService.getAllScheduleTemplates(targetId),
+      ).wait;
+
+      final activeSchedules = schedules
           .where((s) => s.status != CounselingScheduleStatus.completed)
           .toList();
-      _savedTemplates = templates;
-      _isLoading = false;
-    });
+
+      // Hanya grup yang belum dihapus & masih punya minimal 1 slot aktif di masa depan
+      final groups = <ScheduleGroupSummary>[];
+      for (final tpl in templates) {
+        if (tpl.isDeleted) continue;
+        final groupSlots = activeSchedules
+            .where((s) => s.templateId == tpl.id)
+            .toList();
+        if (groupSlots.isEmpty) continue;
+
+        final openCount = groupSlots
+            .where((s) => s.status == CounselingScheduleStatus.available)
+            .length;
+        final bookedCount = groupSlots
+            .where((s) => s.status == CounselingScheduleStatus.booked)
+            .length;
+        final displayPrice = tpl.defaultPrice > 0
+            ? tpl.defaultPrice
+            : groupSlots.first.price;
+
+        groups.add(
+          ScheduleGroupSummary(
+            template: tpl,
+            openSlotsCount: openCount,
+            bookedSlotsCount: bookedCount,
+            displayPrice: displayPrice,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _counselor = counselorProfile;
+        _schedules = activeSchedules;
+        _activeGroups = groups;
+        _isLoading = false;
+        _hasError = false;
+      });
+    } catch (e) {
+      debugPrint('CounselorScheduleScreen load error: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
   }
 
-  Future<void> _openCreatePreset() async {
+  Future<void> _openCreateOrEditGroup({
+    CounselorScheduleTemplate? editingTemplate,
+  }) async {
     if (_counselor == null) return;
-    final created = await Navigator.push<bool>(
+    final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute<bool>(
         builder: (_) => CreateSchedulePresetScreen(
           counselor: _counselor!,
           counselingService: _counselingService,
+          editingTemplate: editingTemplate,
         ),
       ),
     );
-    if (created == true) await _loadData();
+    if (changed == true) await _loadData(showFullLoader: false);
   }
 
   Future<void> _onScheduleCardTapped(CounselingSchedule schedule) async {
@@ -138,10 +198,11 @@ class _CounselorScheduleScreenState extends State<CounselorScheduleScreen> {
             booking: booking,
             counselor: _counselor!,
             counselingService: _counselingService,
+            profileService: _profileService,
           ),
         ),
       );
-      await _loadData();
+      await _loadData(showFullLoader: false);
       return;
     }
 
@@ -156,16 +217,23 @@ class _CounselorScheduleScreenState extends State<CounselorScheduleScreen> {
       counselingService: _counselingService,
       template: template,
     );
-    if (changed) await _loadData();
+    if (changed) await _loadData(showFullLoader: false);
   }
 
-  Future<void> _openSavedPresets() async {
-    final changed = await showSavedPresetsSheet(
+  Future<void> _openScheduleGroups() async {
+    final result = await showScheduleGroupsSheet(
       context,
-      templates: _savedTemplates,
+      groups: _activeGroups,
       counselingService: _counselingService,
     );
-    if (changed) await _loadData();
+    if (!mounted || result == null) return;
+    if (result.editTemplate != null) {
+      await _openCreateOrEditGroup(editingTemplate: result.editTemplate);
+      return;
+    }
+    if (result.deleted) {
+      await _loadData(showFullLoader: false);
+    }
   }
 
   @override
@@ -201,7 +269,7 @@ class _CounselorScheduleScreenState extends State<CounselorScheduleScreen> {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Jadwal Praktik',
+                    context.tr('jadwal_judul'),
                     style: textTheme.titleLarge?.copyWith(
                       color: AppColors.pureWhite,
                     ),
@@ -209,15 +277,20 @@ class _CounselorScheduleScreenState extends State<CounselorScheduleScreen> {
                 ),
               ),
               trailing: TextButton.icon(
-                onPressed: _openSavedPresets,
+                onPressed: _openScheduleGroups,
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.softMint,
                   minimumSize: const Size(0, 44),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                 ),
-                icon: const Icon(Icons.bookmarks_outlined, size: 18),
-                label: Text('Preset (${_savedTemplates.length})'),
+                icon: const Icon(Icons.layers_outlined, size: 18),
+                label: Text(
+                  context.tr(
+                    'jadwal_grup_tombol',
+                    params: {'count': _activeGroups.length},
+                  ),
+                ),
               ),
             ),
             Expanded(
@@ -227,113 +300,147 @@ class _CounselorScheduleScreenState extends State<CounselorScheduleScreen> {
                 ),
                 child: ColoredBox(
                   color: AppColors.warmIvory,
-                  child: Column(
-                    children: [
-                      // Navigasi Minggu
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () => setState(
-                                () => _weekStart = _weekStart.subtract(
-                                  const Duration(days: 7),
+                  child: _hasError
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.cloud_off_rounded,
+                                  size: 38,
+                                  color: AppColors.forestGreen,
                                 ),
-                              ),
-                              icon: const Icon(
-                                Icons.chevron_left_rounded,
-                                color: AppColors.forestGreen,
-                              ),
-                            ),
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () => setState(
-                                  () => _weekStart = _sundayOfWeek(
-                                    DateTime.now(),
-                                  ),
-                                ),
-                                child: Text(
-                                  _weekRangeLabel,
+                                const SizedBox(height: 12),
+                                Text(
+                                  context.tr('jadwal_galat_muat'),
                                   textAlign: TextAlign.center,
-                                  style: textTheme.titleSmall?.copyWith(
-                                    color: AppColors.forestGreen,
-                                    fontWeight: FontWeight.w700,
+                                  style: textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: 12),
+                                OutlinedButton.icon(
+                                  onPressed: () => _loadData(),
+                                  icon: const Icon(
+                                    Icons.refresh_rounded,
+                                    size: 18,
                                   ),
+                                  label: Text(context.tr('umum_muat_ulang')),
                                 ),
-                              ),
+                              ],
                             ),
-                            IconButton(
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () => setState(
-                                () => _weekStart = _weekStart.add(
-                                  const Duration(days: 7),
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.chevron_right_rounded,
-                                color: AppColors.forestGreen,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Legenda Warna + Tombol Buat Jadwal
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                        child: Row(
+                          ),
+                        )
+                      : Column(
                           children: [
-                            const _LegendDot(
-                              color: AppColors.softMint,
-                              borderColor: AppColors.forestGreen,
-                              label: 'Terbuka',
-                            ),
-                            const SizedBox(width: 14),
-                            const _LegendDot(
-                              color: AppColors.forestGreen,
-                              borderColor: AppColors.forestGreen,
-                              label: 'Dipesan',
-                            ),
-                            const Spacer(),
-                            ElevatedButton.icon(
-                              onPressed: _openCreatePreset,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.forestGreen,
-                                foregroundColor: AppColors.pureWhite,
-                                elevation: 0,
-                                minimumSize: const Size(0, 34),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                                textStyle: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                              child: Row(
+                                children: [
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () => setState(
+                                      () => _weekStart = _weekStart.subtract(
+                                        const Duration(days: 7),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.chevron_left_rounded,
+                                      color: AppColors.forestGreen,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: GestureDetector(
+                                      onTap: () => setState(
+                                        () => _weekStart = _sundayOfWeek(
+                                          DateTime.now(),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        _weekRangeLabel(context),
+                                        textAlign: TextAlign.center,
+                                        style: textTheme.titleSmall?.copyWith(
+                                          color: AppColors.forestGreen,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () => setState(
+                                      () => _weekStart = _weekStart.add(
+                                        const Duration(days: 7),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: AppColors.forestGreen,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              icon: const Icon(Icons.add_rounded, size: 16),
-                              label: const Text('Buat Jadwal'),
+                            ),
+
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                              child: Row(
+                                children: [
+                                  _LegendDot(
+                                    color: AppColors.softMint,
+                                    borderColor: AppColors.forestGreen,
+                                    label: context.tr('jadwal_status_terbuka'),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  _LegendDot(
+                                    color: AppColors.forestGreen,
+                                    borderColor: AppColors.forestGreen,
+                                    label: context.tr('jadwal_status_dipesan'),
+                                  ),
+                                  const Spacer(),
+                                  ElevatedButton.icon(
+                                    onPressed: () => _openCreateOrEditGroup(),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.forestGreen,
+                                      foregroundColor: AppColors.pureWhite,
+                                      elevation: 0,
+                                      minimumSize: const Size(0, 34),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 6,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      textStyle: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.add_rounded,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      context.tr('jadwal_tombol_buat'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            Expanded(
+                              child: ScheduleWeekGrid(
+                                weekDates: _weekDates,
+                                schedules: _schedules,
+                                isLoading: _isLoading,
+                                onRefresh: () =>
+                                    _loadData(showFullLoader: false),
+                                onScheduleTap: _onScheduleCardTapped,
+                              ),
                             ),
                           ],
                         ),
-                      ),
-
-                      // Grid Kalender 7 Hari
-                      Expanded(
-                        child: ScheduleWeekGrid(
-                          weekDates: _weekDates,
-                          schedules: _schedules,
-                          isLoading: _isLoading,
-                          onRefresh: _loadData,
-                          onScheduleTap: _onScheduleCardTapped,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ),

@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/utils/diary_icon_registry.dart';
+
 class DiaryAspect {
   final String aspectId;
   final String shortLabel;
@@ -12,6 +14,7 @@ class DiaryAspect {
   final IconData icon;
   final int maxChar;
   final bool isActive;
+  final String iconName;
 
   const DiaryAspect({
     required this.aspectId,
@@ -20,6 +23,7 @@ class DiaryAspect {
     required this.question,
     required this.description,
     this.icon = Icons.edit_note_rounded,
+    this.iconName = 'edit_note',
     this.maxChar = 1000,
     this.isActive = true,
   });
@@ -122,6 +126,7 @@ class DiaryAspect {
     String? question,
     String? description,
     IconData? icon,
+    String? iconName,
     int? maxChar,
     bool? isActive,
   }) {
@@ -132,6 +137,7 @@ class DiaryAspect {
       question: question ?? this.question,
       description: description ?? this.description,
       icon: icon ?? this.icon,
+      iconName: iconName ?? this.iconName,
       maxChar: maxChar ?? this.maxChar,
       isActive: isActive ?? this.isActive,
     );
@@ -141,6 +147,9 @@ class DiaryAspect {
     final id = (json['id'] ?? json['aspect_id'] ?? '').toString();
     final title = (json['aspect_category'] ?? json['title'] ?? '').toString();
     final rawShort = json['short_label']?.toString().trim() ?? '';
+    final rawIconName = json['icon_name']?.toString().trim() ?? '';
+    final resolvedIcon =
+        DiaryIconRegistry.lookup(rawIconName) ?? _resolveIcon(id, title);
 
     return DiaryAspect(
       aspectId: id,
@@ -148,7 +157,8 @@ class DiaryAspect {
       title: title,
       question: json['question']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
-      icon: _resolveIcon(id, title),
+      icon: resolvedIcon,
+      iconName: rawIconName.isNotEmpty ? rawIconName : 'edit_note',
       maxChar: json['max_char'] as int? ?? 1000,
       isActive: json['is_active'] as bool? ?? true,
     );
@@ -160,6 +170,7 @@ class DiaryAspect {
       'aspect_category': title,
       'question': question,
       'description': description,
+      'icon_name': iconName,
       'is_active': isActive,
     };
   }

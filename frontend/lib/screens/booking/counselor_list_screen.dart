@@ -3,14 +3,15 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/counseling/counselor_detail.dart';
 import '../../models/user/user_profile.dart';
-import '../../services/counseling_service.dart';
+import '../../services/booking_service.dart';
+import '../../widgets/display/week_calendar_strip.dart';
 import '../../widgets/inputs/search_filter_bar.dart';
 import '../../widgets/layout/teduh_scaffold.dart';
 import '../../widgets/layout/teduh_scroll_header.dart';
-import '../../widgets/display/week_calendar_strip.dart';
 import '../../widgets/sections/default_hero_section.dart';
 import '../../widgets/sections/default_section.dart';
 import '../payment/client/checkout_screen.dart';
@@ -18,23 +19,16 @@ import 'counselor_profile_screen.dart';
 import 'widgets/booking_calendar_card.dart';
 import 'widgets/counselor_card.dart';
 
-/// Layar pemesanan sesi yang menampilkan pemilih tanggal (+24 jam), pencarian nama,
-/// filter spesialisasi, serta daftar konselor ([UserProfile]) dengan guard 1 konselor per checkout.
 class CounselorListScreen extends StatefulWidget {
-  /// ID pengguna aktif.
   final String userId;
-
-  /// Tanggal awal opsional (default: besok sesuai aturan +24 jam).
   final DateTime? initialDate;
-
-  /// Layanan data konseling.
-  final CounselingService counselingService;
+  final BookingService? bookingService;
 
   const CounselorListScreen({
     super.key,
     required this.userId,
     this.initialDate,
-    required this.counselingService,
+    this.bookingService,
   });
 
   @override
@@ -45,11 +39,15 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
   static const double _collapseDistance = 135.0;
   static const String _allSpecialtiesSentinel = '__ALL_SPECIALTIES__';
 
+  late final BookingService _bookingService;
   final ScrollController _scrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
 
   late DateTime _earliestDate;
   late DateTime _selectedDate;
+  List<UserProfile> _counselors = [];
+  bool _isLoading = true;
+  bool _hasError = false;
   String _searchQuery = '';
   String? _selectedSpecialty;
   double _scrollProgress = 0.0;
@@ -57,6 +55,7 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
   @override
   void initState() {
     super.initState();
+    _bookingService = widget.bookingService ?? SupabaseBookingService();
     _earliestDate = CounselorDetail.earliestBookableDate();
     final initial = widget.initialDate;
     if (initial != null) {
@@ -68,6 +67,7 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
       _selectedDate = _earliestDate;
     }
     _scrollController.addListener(_onScroll);
+    _loadCounselors();
   }
 
   void _onScroll() {
@@ -89,8 +89,33 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
     super.dispose();
   }
 
+  Future<void> _loadCounselors({bool showLoader = true}) async {
+    if (showLoader) {
+      setState(() {
+        _isLoading = true;
+        _hasError = false;
+      });
+    }
+    try {
+      final list = await _bookingService.fetchCounselors();
+      if (!mounted) return;
+      setState(() {
+        _counselors = list;
+        _isLoading = false;
+        _hasError = false;
+      });
+    } catch (e) {
+      debugPrint('CounselorListScreen load error: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
+  }
+
   Set<String> _selectedSlotsFor(UserProfile counselor) {
-    return widget.counselingService
+    return _bookingService
         .getCartItems()
         .where(
           (item) =>
@@ -124,7 +149,10 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Pilih Tanggal Sesi', style: textTheme.titleMedium),
+                  Text(
+                    sheetContext.tr('booking_pilih_tanggal'),
+                    style: textTheme.titleMedium,
+                  ),
                   IconButton(
                     icon: const Icon(
                       Icons.close_rounded,
@@ -173,7 +201,7 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
                   vertical: 8,
                 ),
                 child: Text(
-                  'Filter Spesialisasi Konselor',
+                  sheetContext.tr('booking_filter_spesialisasi'),
                   style: textTheme.titleMedium,
                 ),
               ),
@@ -184,7 +212,7 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 title: Text(
-                  'Semua Spesialisasi',
+                  sheetContext.tr('booking_semua_spesialisasi'),
                   style: textTheme.bodyMedium?.copyWith(
                     fontWeight: _selectedSpecialty == null
                         ? FontWeight.w700
@@ -247,7 +275,7 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
           userId: widget.userId,
           counselor: counselor,
           selectedDate: _selectedDate,
-          counselingService: widget.counselingService,
+          bookingService: _bookingService,
         ),
       ),
     );
@@ -260,36 +288,43 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
       MaterialPageRoute<void>(
         builder: (_) => CheckoutScreen(
           userId: widget.userId,
-          counselingService: widget.counselingService,
+          bookingService: _bookingService,
         ),
       ),
     );
-    setState(() {});
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final allCounselors = widget.counselingService.getCounselors();
-    final specialties = allCounselors
+    final specialties = _counselors
         .map((c) => c.counselorDetail?.specialty ?? '')
         .where((s) => s.isNotEmpty)
         .toSet()
         .toList();
 
     final query = _searchQuery.trim().toLowerCase();
-    final filteredCounselors = allCounselors.where((c) {
+    final filteredCounselors = _counselors.where((c) {
+      final detail = c.counselorDetail;
+      if (detail == null) return false;
+      final hasSlots = detail
+          .availableTimeSlotsForDate(_selectedDate)
+          .isNotEmpty;
+      if (!hasSlots) return false;
+
       final matchesName =
           query.isEmpty || c.fullName.toLowerCase().contains(query);
       final matchesSpec =
-          _selectedSpecialty == null ||
-          c.counselorDetail?.specialty == _selectedSpecialty;
+          _selectedSpecialty == null || detail.specialty == _selectedSpecialty;
       return matchesName && matchesSpec;
     }).toList();
 
-    final cartItems = widget.counselingService.getCartItems();
+    final cartItems = _bookingService.getCartItems();
     final cartCount = cartItems.length;
-    final activeCounselor = widget.counselingService.activeCartCounselor;
+    final activeCounselor = _bookingService.activeCartCounselor;
 
     return TeduhScaffold(
       backgroundColor: AppColors.forestGreen,
@@ -298,206 +333,244 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
       body: Column(
         children: [
           TeduhScrollHeader(
-            title: 'Counselors',
+            title: context.tr('booking_judul'),
             scrollProgress: _scrollProgress,
             showBackButton: true,
             initialBackgroundColor: AppColors.forestGreen,
             scrolledBackgroundColor: AppColors.forestGreen,
           ),
-
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                return CustomScrollView(
-                  controller: _scrollController,
-                  physics: const ClampingScrollPhysics(),
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: ColoredBox(
-                        color: AppColors.forestGreen,
-                        child: TeduhScrollFadeSection(
-                          scrollProgress: _scrollProgress,
-                          child: DefaultHeroSection(
-                            backgroundColor: AppColors.forestGreen,
-                            title: 'Counselors',
-                            titleStyle: textTheme.displaySmall,
-                            subtitle: 'Pilih tanggal dan jadwal konselor minimal 24 jam sebelum sesi',
+                return RefreshIndicator(
+                  color: AppColors.forestGreen,
+                  backgroundColor: AppColors.warmIvory,
+                  displacement: 18,
+                  onRefresh: () => _loadCounselors(showLoader: false),
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: ClampingScrollPhysics(),
+                    ),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: ColoredBox(
+                          color: AppColors.forestGreen,
+                          child: TeduhScrollFadeSection(
+                            scrollProgress: _scrollProgress,
+                            child: DefaultHeroSection(
+                              backgroundColor: AppColors.forestGreen,
+                              title: context.tr('booking_judul'),
+                              titleStyle: textTheme.displaySmall,
+                              subtitle: context.tr('booking_subjudul'),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-
-                    SliverToBoxAdapter(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: Container(
-                          width: double.infinity,
-                          color: AppColors.warmIvory,
-                          padding: const EdgeInsets.only(top: 14, bottom: 28),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              WeekCalendarStrip(
-                                selectedDate: _selectedDate,
-                                minDate: _earliestDate,
-                                onCalendarPickerPressed: _openCalendarModal,
-                                onDateSelected: (d) =>
-                                    setState(() => _selectedDate = d),
-                              ),
-                              const SizedBox(height: 10),
-                              Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: AppColors.forestGreen.withValues(
-                                  alpha: 0.12,
+                      SliverToBoxAdapter(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: Container(
+                            width: double.infinity,
+                            color: AppColors.warmIvory,
+                            padding: const EdgeInsets.only(top: 14, bottom: 28),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                WeekCalendarStrip(
+                                  selectedDate: _selectedDate,
+                                  minDate: _earliestDate,
+                                  onCalendarPickerPressed: _openCalendarModal,
+                                  onDateSelected: (d) =>
+                                      setState(() => _selectedDate = d),
                                 ),
-                              ),
-
-                              SearchFilterBar(
-                                controller: _searchController,
-                                query: _searchQuery,
-                                hintText: 'Cari nama konselor...',
-                                padding: const EdgeInsets.fromLTRB(
-                                  24,
-                                  16,
-                                  24,
-                                  10,
+                                const SizedBox(height: 10),
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: AppColors.forestGreen.withValues(
+                                    alpha: 0.12,
+                                  ),
                                 ),
-                                onChanged: (val) =>
-                                    setState(() => _searchQuery = val),
-                                withFilterButton: true,
-                                isFilterActive: _selectedSpecialty != null,
-                                filterLabel: _selectedSpecialty != null
-                                    ? 'Filter'
-                                    : null,
-                                onFilterPressed: () =>
-                                    _openSpecialtyFilterSheet(specialties),
-                              ),
-
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  24,
-                                  2,
-                                  24,
-                                  12,
+                                SearchFilterBar(
+                                  controller: _searchController,
+                                  query: _searchQuery,
+                                  hintText: context.tr('booking_hint_cari'),
+                                  padding: const EdgeInsets.fromLTRB(
+                                    24,
+                                    16,
+                                    24,
+                                    10,
+                                  ),
+                                  onChanged: (val) =>
+                                      setState(() => _searchQuery = val),
+                                  withFilterButton: true,
+                                  isFilterActive: _selectedSpecialty != null,
+                                  filterLabel: _selectedSpecialty != null
+                                      ? context.tr('booking_filter_aktif')
+                                      : null,
+                                  onFilterPressed: () =>
+                                      _openSpecialtyFilterSheet(specialties),
                                 ),
-                                child: Row(
-                                  children: [
-                                    if (activeCounselor != null)
-                                      Expanded(
-                                        child: Text(
-                                          'Terpilih: ${activeCounselor.fullName}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: textTheme.labelSmall?.copyWith(
-                                            fontWeight: FontWeight.w600,
+                                if (activeCounselor != null)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      24,
+                                      2,
+                                      24,
+                                      12,
+                                    ),
+                                    child: Text(
+                                      context.tr(
+                                        'booking_terpilih',
+                                        params: {
+                                          'name': activeCounselor.fullName,
+                                        },
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.labelSmall?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.forestGreen,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  const SizedBox(height: 6),
+                                if (_isLoading)
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 56),
+                                    child: Center(
+                                      child: CircularProgressIndicator(
+                                        color: AppColors.forestGreen,
+                                      ),
+                                    ),
+                                  )
+                                else if (_hasError)
+                                  DefaultSection(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 24,
+                                      vertical: 40,
+                                    ),
+                                    child: Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.cloud_off_rounded,
+                                            size: 38,
                                             color: AppColors.forestGreen,
                                           ),
-                                        ),
-                                      )
-                                    else
-                                      const Spacer(),
-                                    const Icon(
-                                      Icons.circle,
-                                      size: 9,
-                                      color: Color(0xFF9E9E9E),
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Text('Booked', style: textTheme.labelSmall),
-                                  ],
-                                ),
-                              ),
-
-                              if (filteredCounselors.isEmpty)
-                                DefaultSection(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 40,
-                                  ),
-                                  child: Center(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.person_search_rounded,
-                                          size: 40,
-                                          color: AppColors.forestGreen,
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Text(
-                                          'Konselor tidak ditemukan',
-                                          style: textTheme.titleMedium,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Coba ubah kata kunci nama atau reset filter spesialisasi.',
-                                          textAlign: TextAlign.center,
-                                          style: textTheme.bodyMedium,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                )
-                              else
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                  ),
-                                  child: Column(
-                                    children: filteredCounselors
-                                        .asMap()
-                                        .entries
-                                        .map((entry) {
-                                          final isLast =
-                                              entry.key ==
-                                              filteredCounselors.length - 1;
-                                          final counselor = entry.value;
-                                          final isLockedByOther =
-                                              activeCounselor != null &&
-                                              activeCounselor.id !=
-                                                  counselor.id;
-
-                                          return CounselorCard(
-                                            counselor: counselor,
-                                            selectedDate: _selectedDate,
-                                            selectedTimeSlots:
-                                                _selectedSlotsFor(counselor),
-                                            isLockedByOtherCounselor:
-                                                isLockedByOther,
-                                            margin: EdgeInsets.only(
-                                              bottom: isLast ? 0 : 14,
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            context.tr('booking_galat_muat'),
+                                            style: textTheme.titleMedium,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          OutlinedButton.icon(
+                                            onPressed: _loadCounselors,
+                                            icon: const Icon(
+                                              Icons.refresh_rounded,
+                                              size: 18,
                                             ),
-                                            onTimeSlotTapped: (slot) {
-                                              setState(() {
-                                                widget.counselingService
-                                                    .toggleCartSlot(
-                                                      counselor: counselor,
-                                                      date: _selectedDate,
-                                                      timeSlot: slot,
-                                                    );
-                                              });
-                                            },
-                                            onViewProfileTapped: () =>
-                                                _openProfile(counselor),
-                                          );
-                                        })
-                                        .toList(),
+                                            label: Text(
+                                              context.tr('umum_muat_ulang'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                else if (filteredCounselors.isEmpty)
+                                  DefaultSection(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 24,
+                                      vertical: 40,
+                                    ),
+                                    child: Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.person_search_rounded,
+                                            size: 40,
+                                            color: AppColors.forestGreen,
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            context.tr('booking_kosong_judul'),
+                                            style: textTheme.titleMedium,
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            context.tr('booking_kosong_desc'),
+                                            textAlign: TextAlign.center,
+                                            style: textTheme.bodyMedium,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 24,
+                                    ),
+                                    child: Column(
+                                      children: filteredCounselors
+                                          .asMap()
+                                          .entries
+                                          .map((entry) {
+                                            final isLast =
+                                                entry.key ==
+                                                filteredCounselors.length - 1;
+                                            final counselor = entry.value;
+                                            final isLockedByOther =
+                                                activeCounselor != null &&
+                                                activeCounselor.id !=
+                                                    counselor.id;
+
+                                            return CounselorCard(
+                                              counselor: counselor,
+                                              selectedDate: _selectedDate,
+                                              selectedTimeSlots:
+                                                  _selectedSlotsFor(counselor),
+                                              isLockedByOtherCounselor:
+                                                  isLockedByOther,
+                                              margin: EdgeInsets.only(
+                                                bottom: isLast ? 0 : 14,
+                                              ),
+                                              onTimeSlotTapped: (slot) {
+                                                setState(() {
+                                                  _bookingService
+                                                      .toggleCartSlot(
+                                                        counselor: counselor,
+                                                        date: _selectedDate,
+                                                        timeSlot: slot,
+                                                      );
+                                                });
+                                              },
+                                              onViewProfileTapped: () =>
+                                                  _openProfile(counselor),
+                                            );
+                                          })
+                                          .toList(),
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 );
               },
             ),
           ),
-
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
@@ -514,34 +587,44 @@ class _CounselorListScreenState extends State<CounselorListScreen> {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 14),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: cartCount > 0 ? _openCheckout : null,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.sageGreen,
-                      disabledBackgroundColor: const Color(0xFFD9D9D9),
-                      foregroundColor: AppColors.forestGreen,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4, bottom: 8),
+                      child: Text(
+                        context.tr(
+                          'booking_sesi_dipilih',
+                          params: {'count': cartCount},
+                        ),
+                        style: textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.forestGreen,
+                        ),
                       ),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '$cartCount Session(s) Chosen',
-                          style: textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.forestGreen,
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton(
+                        onPressed: cartCount > 0 ? _openCheckout : null,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.sageGreen,
+                          disabledBackgroundColor: const Color(0xFFD9D9D9),
+                          foregroundColor: AppColors.forestGreen,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26),
                           ),
                         ),
-                        Text('Book Appointment', style: textTheme.labelLarge),
-                      ],
+                        child: Text(
+                          context.tr('booking_tombol_pesan'),
+                          style: textTheme.labelLarge,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),

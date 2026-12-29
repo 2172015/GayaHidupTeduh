@@ -10,6 +10,11 @@ class TeduhTextField extends StatefulWidget {
   final bool isPassword;
   final TextInputType keyboardType;
   final TextCapitalization textCapitalization;
+  final TextInputAction? textInputAction;
+  final FocusNode? focusNode;
+  final Iterable<String>? autofillHints;
+  final bool? autocorrect;
+  final bool? enableSuggestions;
   final List<TextInputFormatter>? inputFormatters;
   final String? Function(String?)? validator;
   final ValueChanged<String>? onChanged;
@@ -33,6 +38,11 @@ class TeduhTextField extends StatefulWidget {
     this.isPassword = false,
     this.keyboardType = TextInputType.text,
     this.textCapitalization = TextCapitalization.none,
+    this.textInputAction,
+    this.focusNode,
+    this.autofillHints,
+    this.autocorrect,
+    this.enableSuggestions,
     this.inputFormatters,
     this.validator,
     this.onChanged,
@@ -81,9 +91,14 @@ class _TeduhTextFieldState extends State<TeduhTextField> {
 
     return TextFormField(
       controller: widget.controller,
+      focusNode: widget.focusNode,
       obscureText: _obscureText,
       keyboardType: widget.keyboardType,
       textCapitalization: widget.textCapitalization,
+      textInputAction: widget.textInputAction,
+      autofillHints: widget.autofillHints,
+      autocorrect: widget.autocorrect ?? !widget.isPassword,
+      enableSuggestions: widget.enableSuggestions ?? !widget.isPassword,
       inputFormatters: effectiveFormatters.isEmpty ? null : effectiveFormatters,
       validator: widget.validator,
       onChanged: widget.onChanged,

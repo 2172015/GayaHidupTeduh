@@ -4,17 +4,17 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/l10n/app_date_formatter.dart';
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/counseling/counseling_schedule.dart';
 import '../../../../models/counseling/counselor_schedule_template.dart';
 import '../../../../services/counseling_service.dart';
-import '../../../../widgets/display/pill.dart';
 import '../../../../widgets/dialogs/teduh_confirm_dialog.dart';
+import '../../../../widgets/display/pill.dart';
 import '../../../../widgets/inputs/teduh_text_field.dart';
 import 'schedule_week_grid.dart';
 
-/// Menampilkan bottom sheet edit/hapus slot terbuka dan mengembalikan `true`
-/// jika ada perubahan data sehingga kalender perlu dimuat ulang.
 Future<bool> showScheduleSlotDetailSheet(
   BuildContext context, {
   required CounselingSchedule schedule,
@@ -54,21 +54,6 @@ class _ScheduleSlotDetailSheet extends StatefulWidget {
 }
 
 class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
-  static const List<String> _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-
   late final TextEditingController _priceController;
   late final List<int> _timeOptions;
   late int _startMinutes;
@@ -98,31 +83,53 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
     super.dispose();
   }
 
-  String get _dateLabel {
-    final d = widget.schedule.startAt;
-    return '${ScheduleWeekGrid.dayHeaders[d.weekday % 7]}, ${d.day} ${_months[d.month - 1]} ${d.year}';
-  }
+  String _dateLabel(BuildContext context) => AppDateFormatter.formatWeekdayDate(
+    widget.schedule.startAt,
+    context: context,
+  );
 
   Future<void> _deleteSlot() async {
     final ok = await TeduhConfirmDialog.show(
       context,
-      title: 'Hapus Jadwal Ini?',
-      message:
-          'Slot terbuka pada $_dateLabel (${widget.schedule.timeSlotLabel}) akan dihapus dari kalender.',
-      confirmLabel: 'Hapus',
+      title: context.tr('jadwal_slot_hapus_judul'),
+      message: context.tr(
+        'jadwal_slot_hapus_pesan',
+        params: {
+          'date': _dateLabel(context),
+          'time': widget.schedule.timeSlotLabel,
+        },
+      ),
+      confirmLabel: context.tr('jadwal_slot_hapus_tombol'),
       isDestructive: true,
     );
     if (!ok || !mounted) return;
 
-    await widget.counselingService.deleteIndividualSchedule(widget.schedule.id);
-    if (!mounted) return;
-    Navigator.pop(context, true);
+    setState(() => _isSaving = true);
+    try {
+      await widget.counselingService.deleteIndividualSchedule(
+        widget.schedule.id,
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } on StateError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _errorMessage = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _errorMessage = context.tr('konselor_galat_aksi');
+      });
+    }
   }
 
   Future<void> _saveSlot() async {
     final parsedPrice = int.tryParse(_priceController.text.trim());
     if (parsedPrice == null || parsedPrice <= 0) {
-      setState(() => _errorMessage = 'Harga sesi harus lebih dari 0.');
+      setState(() => _errorMessage = context.tr('jadwal_slot_galat_harga'));
       return;
     }
 
@@ -160,7 +167,7 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
       if (!mounted) return;
       setState(() {
         _isSaving = false;
-        _errorMessage = 'Jam baru bentrok dengan jadwal lain. Hapus jadwal yang bentrok terlebih dahulu.';
+        _errorMessage = context.tr('jadwal_slot_galat_bentrok');
       });
     } on StateError catch (e) {
       if (!mounted) return;
@@ -168,12 +175,19 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
         _isSaving = false;
         _errorMessage = e.message;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _errorMessage = context.tr('konselor_galat_aksi');
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final dateLabel = _dateLabel(context);
 
     return SafeArea(
       top: false,
@@ -202,9 +216,14 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Detail Jadwal Sesi', style: textTheme.titleLarge),
-                const Pill(
-                  label: 'Terbuka',
+                Text(
+                  context.tr('jadwal_slot_judul'),
+                  style: textTheme.titleLarge,
+                ),
+                Pill(
+                  label: CounselingScheduleStatus.available.localizedLabel(
+                    context,
+                  ),
                   backgroundColor: AppColors.softMint,
                   foregroundColor: AppColors.forestGreen,
                   fontWeight: FontWeight.w700,
@@ -213,13 +232,13 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
             ),
             const SizedBox(height: 6),
             Text(
-              '$_dateLabel${widget.template != null ? ' • ${widget.template!.title}' : ''}',
+              '$dateLabel${widget.template != null ? ' • ${widget.template!.title}' : ''}',
               style: textTheme.bodySmall?.copyWith(color: AppColors.mutedText),
             ),
             const SizedBox(height: 18),
 
             Text(
-              'Jam Sesi',
+              context.tr('jadwal_slot_jam'),
               style: textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: AppColors.forestGreen,
@@ -301,7 +320,7 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
             const SizedBox(height: 14),
 
             Text(
-              'Harga Sesi Ini (Rp)',
+              context.tr('jadwal_slot_harga'),
               style: textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: AppColors.forestGreen,
@@ -310,7 +329,7 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
             const SizedBox(height: 6),
             TeduhTextField(
               controller: _priceController,
-              hintText: 'Contoh: 250000',
+              hintText: context.tr('profil_edit_hint_tarif'),
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               onChanged: (_) {
@@ -318,10 +337,9 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
                   setState(() => _errorMessage = null);
                 }
               },
-              helperText: 'Perubahan harga hanya berlaku untuk sesi ini, bukan template induk.',
+              helperText: context.tr('jadwal_slot_harga_helper'),
             ),
 
-            // Inline Error Banner (terlihat jelas di atas tombol saat bottom sheet terbuka)
             if (_errorMessage != null) ...[
               const SizedBox(height: 12),
               Container(
@@ -377,7 +395,7 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
                       minimumSize: const Size(0, 46),
                     ),
                     icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                    label: const Text('Hapus'),
+                    label: Text(context.tr('jadwal_slot_hapus_tombol')),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -387,7 +405,13 @@ class _ScheduleSlotDetailSheetState extends State<_ScheduleSlotDetailSheet> {
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size(0, 46),
                     ),
-                    child: Text(_isSaving ? 'Menyimpan...' : 'Simpan'),
+                    child: Text(
+                      context.tr(
+                        _isSaving
+                            ? 'jadwal_slot_menyimpan'
+                            : 'jadwal_slot_simpan_tombol',
+                      ),
+                    ),
                   ),
                 ),
               ],

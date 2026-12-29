@@ -1,31 +1,183 @@
-/// Kontrak dan implementasi mock untuk pengelolaan notifikasi pengguna.
+/// Kontrak, implementasi Supabase-native, dan mock untuk pengelolaan notifikasi pengguna.
 library;
 
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../core/config/supabase_config.dart';
 import '../models/common/app_notification.dart';
 
-/// Kontrak layanan pengambilan, pembaruan status, dan penghapusan notifikasi.
 abstract class NotificationService {
-  /// Mengambil seluruh daftar notifikasi milik [userId] diurutkan dari yang terbaru.
   Future<List<AppNotification>> getNotifications(String userId);
-
-  /// Mengambil daftar notifikasi yang belum dibaca milik [userId].
   Future<List<AppNotification>> getUnreadNotifications(String userId);
-
-  /// Menandai satu notifikasi sebagai sudah dibaca.
   Future<void> markAsRead(String notificationId);
-
-  /// Menandai seluruh notifikasi milik [userId] sebagai sudah dibaca.
   Future<void> markAllAsRead(String userId);
-
-  /// Menghapus satu notifikasi berdasarkan [notificationId].
   Future<void> deleteNotification(String notificationId);
-
-  /// Menghapus seluruh notifikasi yang berstatus sudah dibaca milik [userId].
   Future<void> deleteAllRead(String userId);
+
+  /// Menandai notifikasi berdasarkan tipe (dan opsional referenceId) sebagai terbaca.
+  Future<void> markAsReadByType({
+    required String userId,
+    required List<String> types,
+    String? referenceId,
+  });
+
+  /// Berlangganan perubahan notifikasi pengguna secara realtime.
+  /// Mengembalikan fungsi `unsubscribe` untuk dipanggil di `dispose()`.
+  VoidCallback subscribeToNotifications({
+    required String userId,
+    required VoidCallback onChanged,
+  });
 }
 
-/// Implementasi mock [NotificationService] yang menggabungkan notifikasi
-/// pesan konselor, jadwal sesi, streak pohon kehidupan, dan voucher baru.
+/// Implementasi Supabase-native untuk tabel `public.notifications`.
+class SupabaseNotificationService implements NotificationService {
+  final SupabaseClient _client;
+
+  SupabaseNotificationService({SupabaseClient? client})
+    : _client = client ?? SupabaseConfig.client;
+
+  String _resolveUserId(String userId) {
+    final trimmed = userId.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    return _client.auth.currentUser?.id ?? '';
+  }
+
+  @override
+  Future<void> markAsReadByType({
+    required String userId,
+    required List<String> types,
+    String? referenceId,
+  }) async {
+    final targetId = _resolveUserId(userId);
+    if (targetId.isEmpty || types.isEmpty) return;
+
+    var query = _client
+        .from('notifications')
+        .update({'is_read': true})
+        .eq('user_data_id', targetId)
+        .inFilter('type', types)
+        .eq('is_read', false)
+        .isFilter('deleted_at', null);
+
+    if (referenceId != null && referenceId.trim().isNotEmpty) {
+      query = query.eq('reference_id', referenceId.trim());
+    }
+
+    await query;
+  }
+
+  @override
+  Future<List<AppNotification>> getNotifications(String userId) async {
+    final targetId = _resolveUserId(userId);
+    if (targetId.isEmpty) return [];
+
+    final rows = await _client
+        .from('notifications')
+        .select('id, title, body, type, reference_id, is_read, created_at')
+        .eq('user_data_id', targetId)
+        .isFilter('deleted_at', null)
+        .order('created_at', ascending: false);
+
+    return (rows as List<dynamic>)
+        .map((row) => AppNotification.fromSupabase(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<List<AppNotification>> getUnreadNotifications(String userId) async {
+    final targetId = _resolveUserId(userId);
+    if (targetId.isEmpty) return [];
+
+    final rows = await _client
+        .from('notifications')
+        .select('id, title, body, type, reference_id, is_read, created_at')
+        .eq('user_data_id', targetId)
+        .eq('is_read', false)
+        .isFilter('deleted_at', null)
+        .order('created_at', ascending: false);
+
+    return (rows as List<dynamic>)
+        .map((row) => AppNotification.fromSupabase(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<void> markAsRead(String notificationId) async {
+    if (notificationId.trim().isEmpty) return;
+    await _client
+        .from('notifications')
+        .update({'is_read': true})
+        .eq('id', notificationId);
+  }
+
+  @override
+  Future<void> markAllAsRead(String userId) async {
+    final targetId = _resolveUserId(userId);
+    if (targetId.isEmpty) return;
+
+    await _client
+        .from('notifications')
+        .update({'is_read': true})
+        .eq('user_data_id', targetId)
+        .eq('is_read', false)
+        .isFilter('deleted_at', null);
+  }
+
+  @override
+  Future<void> deleteNotification(String notificationId) async {
+    if (notificationId.trim().isEmpty) return;
+    await _client
+        .from('notifications')
+        .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('id', notificationId);
+  }
+
+  @override
+  Future<void> deleteAllRead(String userId) async {
+    final targetId = _resolveUserId(userId);
+    if (targetId.isEmpty) return;
+
+    await _client
+        .from('notifications')
+        .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('user_data_id', targetId)
+        .eq('is_read', true)
+        .isFilter('deleted_at', null);
+  }
+
+  @override
+  VoidCallback subscribeToNotifications({
+    required String userId,
+    required VoidCallback onChanged,
+  }) {
+    final targetId = _resolveUserId(userId);
+    if (targetId.isEmpty) return () {};
+
+    final channelName =
+        'notifications-$targetId-${DateTime.now().millisecondsSinceEpoch}';
+    final channel = _client.channel(channelName);
+
+    channel
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'notifications',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'user_data_id',
+            value: targetId,
+          ),
+          callback: (_) => onChanged(),
+        )
+        .subscribe();
+
+    return () {
+      _client.removeChannel(channel);
+    };
+  }
+}
+
 class MockNotificationService implements NotificationService {
   static final List<AppNotification> _notifications = [
     AppNotification(
@@ -74,6 +226,13 @@ class MockNotificationService implements NotificationService {
   ];
 
   @override
+  Future<void> markAsReadByType({
+    required String userId,
+    required List<String> types,
+    String? referenceId,
+  }) async {}
+
+  @override
   Future<List<AppNotification>> getNotifications(String userId) async {
     await Future.delayed(const Duration(milliseconds: 180));
     final sorted = List<AppNotification>.from(_notifications)
@@ -113,4 +272,10 @@ class MockNotificationService implements NotificationService {
   Future<void> deleteAllRead(String userId) async {
     _notifications.removeWhere((n) => n.isRead);
   }
+
+  @override
+  VoidCallback subscribeToNotifications({
+    required String userId,
+    required VoidCallback onChanged,
+  }) => () {};
 }

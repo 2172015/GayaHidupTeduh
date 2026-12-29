@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/counseling/counseling_booking.dart';
 import '../../../models/diary/diary.dart';
@@ -10,10 +11,12 @@ import '../../../models/mood/mood_record.dart';
 import '../../../models/user/user_profile.dart';
 import '../../../services/counseling_service.dart';
 import '../../../services/diary_service.dart';
+import '../../../services/mailbox_service.dart';
 import '../../../services/mood_service.dart';
 import '../../../services/profile_service.dart';
 import '../../../widgets/dialogs/teduh_confirm_dialog.dart';
 import '../../../widgets/dialogs/teduh_input_dialog.dart';
+import '../../../widgets/dialogs/teduh_loading_overlay.dart';
 import '../../../widgets/layout/teduh_scaffold.dart';
 import '../../../widgets/layout/teduh_scroll_header.dart';
 import '../../diary/diary_detail_screen.dart';
@@ -31,6 +34,7 @@ class CounselorClientDetailScreen extends StatefulWidget {
   final ProfileService? profileService;
   final DiaryService? diaryService;
   final MoodService? moodService;
+  final MailboxService? mailboxService;
 
   const CounselorClientDetailScreen({
     super.key,
@@ -40,6 +44,7 @@ class CounselorClientDetailScreen extends StatefulWidget {
     this.profileService,
     this.diaryService,
     this.moodService,
+    this.mailboxService,
   });
 
   @override
@@ -54,6 +59,7 @@ class _CounselorClientDetailScreenState
   late final ProfileService _profileService;
   late final DiaryService _diaryService;
   late final MoodService _moodService;
+  late final MailboxService _mailboxService;
   late final TabController _tabController;
 
   late CounselingBooking _booking;
@@ -62,14 +68,18 @@ class _CounselorClientDetailScreenState
   List<MoodRecord> _clientMoods = [];
   int _clientStreak = 0;
   bool _isLoading = true;
+  bool _hasError = false;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
-    _counselingService = widget.counselingService ?? MockCounselingService();
-    _profileService = widget.profileService ?? MockProfileService();
-    _diaryService = widget.diaryService ?? MockDiaryService();
-    _moodService = widget.moodService ?? MockMoodService();
+    _counselingService =
+        widget.counselingService ?? SupabaseCounselingService();
+    _profileService = widget.profileService ?? SupabaseProfileService();
+    _diaryService = widget.diaryService ?? SupabaseDiaryService();
+    _moodService = widget.moodService ?? SupabaseMoodService();
+    _mailboxService = widget.mailboxService ?? SupabaseMailboxService();
     _tabController = TabController(length: 3, vsync: this);
     _booking = widget.booking;
     _loadClientData();
@@ -82,23 +92,42 @@ class _CounselorClientDetailScreenState
   }
 
   Future<void> _loadClientData() async {
-    setState(() => _isLoading = true);
-    final profile = await _profileService.getProfile(_booking.userId);
-    final diaries = await _diaryService.getDiaries(_booking.userId);
-    final moods = await _moodService.getHistory(_booking.userId);
-    final streak = await _moodService.getCurrentStreak(_booking.userId);
-
-    if (!mounted) return;
     setState(() {
-      _clientProfile = profile;
-      _clientDiaries = diaries;
-      _clientMoods = moods;
-      _clientStreak = streak;
-      _isLoading = false;
+      _isLoading = true;
+      _hasError = false;
     });
+
+    try {
+      final (latestBooking, profile, diaries, moods, streak) = await (
+        _counselingService.getBookingBySessionId(_booking.sessionId),
+        _profileService.getProfile(_booking.userId),
+        _diaryService.getDiaries(_booking.userId),
+        _moodService.getHistory(_booking.userId),
+        _moodService.getCurrentStreak(_booking.userId),
+      ).wait;
+
+      if (!mounted) return;
+      setState(() {
+        if (latestBooking != null) _booking = latestBooking;
+        _clientProfile = profile;
+        _clientDiaries = diaries;
+        _clientMoods = moods;
+        _clientStreak = streak;
+        _isLoading = false;
+        _hasError = false;
+      });
+    } catch (e) {
+      debugPrint('CounselorClientDetailScreen load error: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
   }
 
   void _openMail() {
+    final clientLabel = context.tr('konselor_klien_label');
     Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
@@ -107,11 +136,13 @@ class _CounselorClientDetailScreenState
           currentUserId: widget.counselor.id,
           currentUserName: widget.counselor.fullName,
           currentUserAvatarAsset: widget.counselor.avatarAsset,
-          peerName: _clientProfile?.fullName ?? 'Klien #${_booking.userId}',
-          peerSubtitle: 'Klien • ${_booking.sessionId}',
+          peerName:
+              _clientProfile?.fullName ?? '$clientLabel #${_booking.userId}',
+          peerSubtitle: '$clientLabel • ${_booking.sessionId}',
           peerAvatarAsset:
               _clientProfile?.avatarAsset ??
               'assets/images/profilepicture/male_1.jpg',
+          mailboxService: _mailboxService,
         ),
       ),
     );
@@ -133,8 +164,12 @@ class _CounselorClientDetailScreenState
   Future<void> _showEditMeetLinkDialog() async {
     final result = await TeduhInputDialog.show(
       context,
-      title: _booking.hasMeetLink ? 'Ubah Link Meeting' : 'Tambah Link Meeting',
-      subtitle: 'Masukkan tautan ruang pertemuan online untuk sesi ini.',
+      title: context.tr(
+        _booking.hasMeetLink
+            ? 'konselor_meet_ubah_judul'
+            : 'konselor_meet_tambah_judul',
+      ),
+      subtitle: context.tr('konselor_meet_subjudul'),
       icon: Icons.videocam_outlined,
       initialValue: _booking.meetLink,
       hintText: 'https://meet.google.com/xxx-xxxx-xxx',
@@ -144,179 +179,295 @@ class _CounselorClientDetailScreenState
 
     if (result == null) return;
 
-    final updated = await _counselingService.updateMeetLink(
-      sessionId: _booking.sessionId,
-      meetLink: result,
-    );
-    if (!mounted) return;
-    setState(() => _booking = updated);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          updated.hasMeetLink
-              ? 'Link meeting berhasil disimpan.'
-              : 'Link meeting dikosongkan.',
+    setState(() => _isSubmitting = true);
+    try {
+      final updated = await _counselingService.updateMeetLink(
+        sessionId: _booking.sessionId,
+        meetLink: result,
+      );
+      if (!mounted) return;
+      setState(() {
+        _booking = updated;
+        _isSubmitting = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              updated.hasMeetLink
+                  ? 'konselor_meet_tersimpan'
+                  : 'konselor_meet_dikosongkan',
+            ),
+          ),
+          backgroundColor: AppColors.forestGreen,
         ),
-        backgroundColor: AppColors.forestGreen,
-      ),
-    );
+      );
+    } catch (e) {
+      debugPrint('CounselorClientDetailScreen updateMeetLink error: $e');
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('konselor_galat_aksi')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+    }
   }
 
   Future<void> _showAddNoteDialog() async {
     final result = await TeduhInputDialog.show(
       context,
-      title: 'Tambah Catatan Konselor',
-      subtitle:
-          'Ringkasan atau tindak lanjut ini akan dapat dilihat oleh klien.',
+      title: context.tr('konselor_catatan_tambah_judul'),
+      subtitle: context.tr('konselor_catatan_tambah_subjudul'),
       icon: Icons.assignment_outlined,
-      hintText: 'Tulis ringkasan atau tindak lanjut sesi untuk klien...',
+      hintText: context.tr('konselor_catatan_hint'),
       maxLines: 4,
-      emptyErrorText: 'Catatan tidak boleh kosong.',
+      emptyErrorText: context.tr('konselor_catatan_wajib'),
     );
 
     if (result == null || result.isEmpty) return;
 
-    final updated = await _counselingService.addCounselorNote(
-      sessionId: _booking.sessionId,
-      content: result,
-    );
-    if (!mounted) return;
-    setState(() => _booking = updated);
+    setState(() => _isSubmitting = true);
+    try {
+      final updated = await _counselingService.addCounselorNote(
+        sessionId: _booking.sessionId,
+        content: result,
+      );
+      if (!mounted) return;
+      setState(() {
+        _booking = updated;
+        _isSubmitting = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('konselor_catatan_tersimpan')),
+          backgroundColor: AppColors.forestGreen,
+        ),
+      );
+    } catch (e) {
+      debugPrint('CounselorClientDetailScreen addNote error: $e');
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('konselor_galat_aksi')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+    }
   }
 
   Future<void> _markAsCompleted() async {
     final confirmed = await TeduhConfirmDialog.show(
       context,
-      title: 'Selesaikan Sesi Konseling?',
-      message: 'Status sesi ${_booking.sessionId} akan diubah menjadi Selesai.',
-      confirmLabel: 'Tandai Selesai',
+      title: context.tr('konselor_selesai_dialog_judul'),
+      message: context.tr(
+        'konselor_selesai_dialog_pesan',
+        params: {'id': _booking.sessionId},
+      ),
+      confirmLabel: context.tr('konselor_selesai_dialog_tombol'),
     );
     if (!confirmed) return;
 
-    final updated = await _counselingService.completeSession(
-      _booking.sessionId,
-    );
-    if (!mounted) return;
-    setState(() => _booking = updated);
+    setState(() => _isSubmitting = true);
+    try {
+      final updated = await _counselingService.completeSession(
+        _booking.sessionId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _booking = updated;
+        _isSubmitting = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('konselor_selesai_sukses')),
+          backgroundColor: AppColors.forestGreen,
+        ),
+      );
+    } catch (e) {
+      debugPrint('CounselorClientDetailScreen completeSession error: $e');
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('konselor_galat_aksi')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return TeduhScaffold(
-      backgroundColor: AppColors.forestGreen,
-      useGradient: false,
-      safeAreaTop: false,
-      body: Column(
-        children: [
-          const TeduhScrollHeader(
-            title: 'Detail Klien & Sesi',
-            scrollProgress: 1.0,
-            showBackButton: true,
-            initialBackgroundColor: AppColors.forestGreen,
-            scrolledBackgroundColor: AppColors.forestGreen,
-          ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              child: ColoredBox(
-                color: AppColors.warmIvory,
-                child: _isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.forestGreen,
-                        ),
-                      )
-                    : Column(
-                        children: [
-                          ClientSessionSummaryCard(
-                            booking: _booking,
-                            clientProfile: _clientProfile,
-                            clientStreak: _clientStreak,
-                            onEditMeetLink: _showEditMeetLinkDialog,
-                            onOpenMail: _openMail,
-                            onMarkCompleted: _markAsCompleted,
+    return TeduhLoadingOverlay(
+      isLoading: _isSubmitting,
+      message: context.tr('konseling_detail_memproses'),
+      child: TeduhScaffold(
+        backgroundColor: AppColors.forestGreen,
+        useGradient: false,
+        safeAreaTop: false,
+        body: Column(
+          children: [
+            TeduhScrollHeader(
+              title: context.tr('konselor_detail_judul'),
+              scrollProgress: 1.0,
+              showBackButton: true,
+              initialBackgroundColor: AppColors.forestGreen,
+              scrolledBackgroundColor: AppColors.forestGreen,
+            ),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+                child: ColoredBox(
+                  color: AppColors.warmIvory,
+                  child: _isLoading
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.forestGreen,
                           ),
-                          TabBar(
-                            controller: _tabController,
-                            labelColor: AppColors.forestGreen,
-                            unselectedLabelColor: AppColors.mutedText,
-                            indicatorColor: AppColors.forestGreen,
-                            tabs: [
-                              Tab(text: 'Diary (${_clientDiaries.length})'),
-                              Tab(text: 'Mood (${_clientMoods.length})'),
-                              Tab(text: 'Catatan (${_booking.notes.length})'),
-                            ],
-                          ),
-                          Expanded(
-                            child: TabBarView(
-                              controller: _tabController,
+                        )
+                      : _hasError
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                _clientDiaries.isEmpty
-                                    ? Center(
-                                        child: Text(
-                                          'Klien belum memiliki catatan diary.',
-                                          style: textTheme.bodyMedium?.copyWith(
-                                            color: AppColors.mutedText,
-                                          ),
-                                        ),
-                                      )
-                                    : ListView.builder(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 28,
-                                        ),
-                                        itemCount: _clientDiaries.length,
-                                        itemBuilder: (_, idx) {
-                                          final diary = _clientDiaries[idx];
-                                          return DiaryItemSection(
-                                            diary: diary,
-                                            onTap: () =>
-                                                _openDiaryDetail(diary),
-                                          );
-                                        },
-                                      ),
-                                _clientMoods.isEmpty
-                                    ? Center(
-                                        child: Text(
-                                          'Belum ada riwayat check-in mood.',
-                                          style: textTheme.bodyMedium?.copyWith(
-                                            color: AppColors.mutedText,
-                                          ),
-                                        ),
-                                      )
-                                    : ListView.builder(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 28,
-                                        ),
-                                        itemCount: _clientMoods.length,
-                                        itemBuilder: (_, idx) {
-                                          final record = _clientMoods[idx];
-                                          return ClientMoodSection(
-                                            record: record,
-                                            onTap: () =>
-                                                showClientMoodDetailSheet(
-                                                  context,
-                                                  record,
-                                                ),
-                                          );
-                                        },
-                                      ),
-                                ClientNotesTab(
-                                  notes: _booking.notes,
-                                  onAddNote: _showAddNoteDialog,
+                                const Icon(
+                                  Icons.cloud_off_rounded,
+                                  size: 38,
+                                  color: AppColors.forestGreen,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  context.tr('konselor_detail_galat_muat'),
+                                  textAlign: TextAlign.center,
+                                  style: textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: 12),
+                                OutlinedButton.icon(
+                                  onPressed: _loadClientData,
+                                  icon: const Icon(
+                                    Icons.refresh_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(context.tr('umum_muat_ulang')),
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                      ),
+                        )
+                      : Column(
+                          children: [
+                            ClientSessionSummaryCard(
+                              booking: _booking,
+                              clientProfile: _clientProfile,
+                              clientStreak: _clientStreak,
+                              onEditMeetLink: _showEditMeetLinkDialog,
+                              onOpenMail: _openMail,
+                              onMarkCompleted: _markAsCompleted,
+                            ),
+                            TabBar(
+                              controller: _tabController,
+                              labelColor: AppColors.forestGreen,
+                              unselectedLabelColor: AppColors.mutedText,
+                              indicatorColor: AppColors.forestGreen,
+                              tabs: [
+                                Tab(
+                                  text: context.tr(
+                                    'konselor_tab_diary',
+                                    params: {'count': _clientDiaries.length},
+                                  ),
+                                ),
+                                Tab(
+                                  text: context.tr(
+                                    'konselor_tab_mood',
+                                    params: {'count': _clientMoods.length},
+                                  ),
+                                ),
+                                Tab(
+                                  text: context.tr(
+                                    'konselor_tab_catatan',
+                                    params: {'count': _booking.notes.length},
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Expanded(
+                              child: TabBarView(
+                                controller: _tabController,
+                                children: [
+                                  _clientDiaries.isEmpty
+                                      ? Center(
+                                          child: Text(
+                                            context.tr('konselor_diary_kosong'),
+                                            style: textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color: AppColors.mutedText,
+                                                ),
+                                          ),
+                                        )
+                                      : ListView.builder(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 28,
+                                          ),
+                                          itemCount: _clientDiaries.length,
+                                          itemBuilder: (_, idx) {
+                                            final diary = _clientDiaries[idx];
+                                            return DiaryItemSection(
+                                              diary: diary,
+                                              onTap: () =>
+                                                  _openDiaryDetail(diary),
+                                            );
+                                          },
+                                        ),
+                                  _clientMoods.isEmpty
+                                      ? Center(
+                                          child: Text(
+                                            context.tr('konselor_mood_kosong'),
+                                            style: textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color: AppColors.mutedText,
+                                                ),
+                                          ),
+                                        )
+                                      : ListView.builder(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 28,
+                                          ),
+                                          itemCount: _clientMoods.length,
+                                          itemBuilder: (_, idx) {
+                                            final record = _clientMoods[idx];
+                                            return ClientMoodSection(
+                                              record: record,
+                                              onTap: () =>
+                                                  showClientMoodDetailSheet(
+                                                    context,
+                                                    record,
+                                                  ),
+                                            );
+                                          },
+                                        ),
+                                  ClientNotesTab(
+                                    notes: _booking.notes,
+                                    onAddNote: _showAddNoteDialog,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

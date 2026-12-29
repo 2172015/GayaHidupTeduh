@@ -3,18 +3,14 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/user/user_profile.dart';
 import '../../../../widgets/display/pill.dart';
 import '../../../../widgets/sections/default_section.dart';
 
-/// Menampilkan nama lengkap, nama pengguna, email, dan tombol
-/// `Ubah Profil` secara terpusat di bagian atas lembar profil.
 class ProfileHeaderCard extends DefaultSection {
-  /// Data profil pengguna yang ditampilkan.
   final UserProfile profile;
-
-  /// Callback saat tombol `Ubah Profil` diketuk.
   final VoidCallback onEditPressed;
 
   const ProfileHeaderCard({
@@ -58,18 +54,19 @@ class ProfileHeaderCard extends DefaultSection {
                   vertical: 4,
                 ),
               ),
-              Pill(
-                icon: Icons.mail_outline_rounded,
-                label: profile.email,
-                backgroundColor: AppColors.pureWhite,
-                foregroundColor: AppColors.mutedText,
-                borderColor: AppColors.forestGreen.withValues(alpha: 0.2),
-                fontSize: 12,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+              if (profile.email.isNotEmpty)
+                Pill(
+                  icon: Icons.mail_outline_rounded,
+                  label: profile.email,
+                  backgroundColor: AppColors.pureWhite,
+                  foregroundColor: AppColors.mutedText,
+                  borderColor: AppColors.forestGreen.withValues(alpha: 0.2),
+                  fontSize: 12,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 18),
@@ -80,13 +77,16 @@ class ProfileHeaderCard extends DefaultSection {
               foregroundColor: AppColors.forestGreen,
               minimumSize: const Size(180, 42),
               padding: const EdgeInsets.symmetric(horizontal: 24),
-              side: const BorderSide(color: AppColors.forestGreen, width: 1.4),
+              side: BorderSide(
+                color: AppColors.forestGreen.withValues(alpha: 0.4),
+                width: 1.4,
+              ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
               ),
             ),
             icon: const Icon(Icons.edit_outlined, size: 17),
-            label: const Text('Ubah Profil'),
+            label: Text(context.tr('profil_ubah_tombol')),
           ),
         ],
       ),

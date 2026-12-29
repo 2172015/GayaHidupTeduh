@@ -1,4 +1,5 @@
 import '../counseling/counselor_detail.dart';
+import '../counseling/verification_doc.dart';
 import 'role_model.dart';
 import 'user_gender.dart';
 
@@ -41,6 +42,118 @@ class UserProfile {
       UserGender.female => 'assets/images/profilepicture/female_1.jpg',
       UserGender.male => 'assets/images/profilepicture/male_1.jpg',
       UserGender.preferNotToSay => 'assets/images/profilepicture/male_1.jpg',
+    };
+  }
+
+  static UserGender parseGender(String? raw) {
+    return switch (raw?.trim().toLowerCase()) {
+      'male' || 'laki-laki' => UserGender.male,
+      'female' || 'perempuan' => UserGender.female,
+      _ => UserGender.preferNotToSay,
+    };
+  }
+
+  static String genderToDbValue(UserGender gender) {
+    return switch (gender) {
+      UserGender.male => 'male',
+      UserGender.female => 'female',
+      UserGender.preferNotToSay => 'prefer_not_to_say',
+    };
+  }
+
+  static RoleModel _parseRole(Map<String, dynamic> json) {
+    final roleMap = json['user_roles'] is Map<String, dynamic>
+        ? json['user_roles'] as Map<String, dynamic>
+        : null;
+    final roleName = roleMap?['role_name']?.toString().toLowerCase() ?? '';
+    final roleId = json['user_role_id']?.toString().toUpperCase() ?? '';
+
+    if (roleName == 'counselor' || roleId == 'ROL002') {
+      return RoleModel.counselor;
+    }
+    if (roleName == 'admin' || roleId == 'ROL003') {
+      return RoleModel.admin;
+    }
+    return RoleModel.client;
+  }
+
+  factory UserProfile.fromSupabase(
+    Map<String, dynamic> json, {
+    String email = '',
+  }) {
+    final id = json['id']?.toString() ?? '';
+    final gender = parseGender(json['gender']?.toString());
+    final rawAvatar = json['avatar_asset']?.toString().trim() ?? '';
+    final role = _parseRole(json);
+    final bio = json['bio']?.toString();
+
+    final rawCounselor = json['counselor_details'];
+    Map<String, dynamic>? counselorMap;
+    if (rawCounselor is Map<String, dynamic>) {
+      counselorMap = rawCounselor;
+    } else if (rawCounselor is List && rawCounselor.isNotEmpty) {
+      final first = rawCounselor.first;
+      if (first is Map<String, dynamic>) {
+        counselorMap = first;
+      }
+    }
+
+    final parsedCounselor = counselorMap != null
+        ? CounselorDetail(
+            userId: id,
+            professionTitle:
+                counselorMap['profession_title']?.toString().trim() ??
+                'Counselor',
+            specialty: counselorMap['specialty']?.toString().trim() ?? '',
+            bio: bio ?? '',
+            feePerSession: (counselorMap['default_fee'] as num?)?.toInt() ?? 0,
+            verificationStatus: CounselorVerificationStatus.fromDbValue(
+              counselorMap['verification_status']?.toString(),
+            ),
+            verifiedGraceUntil: DateTime.tryParse(
+              counselorMap['verified_grace_until']?.toString() ?? '',
+            )?.toLocal(),
+            verificationNote: counselorMap['verification_note']?.toString(),
+            latestVerificationRequestId: counselorMap['latest_request_id']
+                ?.toString(),
+            latestReviewedByAdminName: counselorMap['latest_review_admin_name']
+                ?.toString(),
+            latestReviewedAt: DateTime.tryParse(
+              counselorMap['latest_reviewed_at']?.toString() ?? '',
+            )?.toLocal(),
+            rating: 0.0,
+            reviewCount: 0,
+            bookedSlots: const [],
+            reviews: const [],
+          )
+        : null;
+
+    return UserProfile(
+      id: id,
+      userCode: json['user_code']?.toString() ?? '',
+      username: json['username']?.toString() ?? '',
+      email: email.isNotEmpty ? email : (json['email']?.toString() ?? ''),
+      fullName: json['full_name']?.toString() ?? '',
+      phoneNumber: json['phone']?.toString() ?? '',
+      gender: gender,
+      avatarAsset: rawAvatar.isNotEmpty
+          ? rawAvatar
+          : defaultAvatarForGender(gender),
+      bio: bio,
+      role: role,
+      counselorDetail: parsedCounselor,
+    );
+  }
+
+  Map<String, dynamic> toProfileUpdateMap() {
+    final trimmedBio = bio?.trim();
+    return {
+      'full_name': fullName.trim(),
+      'username': username.trim(),
+      'phone': phoneNumber.trim(),
+      'gender': genderToDbValue(gender),
+      'avatar_asset': avatarAsset.trim(),
+      'bio': (trimmedBio == null || trimmedBio.isEmpty) ? null : trimmedBio,
     };
   }
 

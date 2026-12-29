@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/theme/app_colors.dart';
 import '../../widgets/cards/default_card.dart';
 import '../../widgets/display/pill.dart';
@@ -60,7 +61,7 @@ class _AboutTeduhScreenState extends State<AboutTeduhScreen> {
       body: Column(
         children: [
           TeduhScrollHeader(
-            title: 'Tentang Aplikasi',
+            title: context.tr('tentang_header'),
             scrollProgress: _scrollProgress,
             showBackButton: true,
             initialBackgroundColor: AppColors.forestGreen,
@@ -101,10 +102,13 @@ class _AboutTeduhScreenState extends State<AboutTeduhScreen> {
                             ),
                             title: 'Gaya Hidup Teduh',
                             titleStyle: textTheme.displaySmall,
-                            subtitle: 'Ruang digital untuk merawat kesehatan mental dan bertumbuh selangkah demi selangkah.',
+                            subtitle: context.tr('tentang_subjudul'),
                             statusPills: [
                               Pill(
-                                label: 'Versi 1.0.0',
+                                label: context.tr(
+                                  'tentang_versi',
+                                  params: {'version': '1.0.0'},
+                                ),
                                 backgroundColor: AppColors.sageGreen,
                                 foregroundColor: AppColors.forestGreen,
                                 fontWeight: FontWeight.w700,
@@ -131,7 +135,7 @@ class _AboutTeduhScreenState extends State<AboutTeduhScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               DefaultSection(
-                                title: 'Visi Kami',
+                                title: context.tr('tentang_visi_judul'),
                                 titleStyle: textTheme.titleLarge,
                                 padding: const EdgeInsets.fromLTRB(
                                   24,
@@ -142,12 +146,12 @@ class _AboutTeduhScreenState extends State<AboutTeduhScreen> {
                                 headerSpacing: 10,
                                 showBottomDivider: true,
                                 child: Text(
-                                  'Gaya Hidup Teduh dirancang untuk menemanimu mengenali emosi secara jujur, membangun kebiasaan refleksi diri, dan terhubung dengan pendampingan profesional dalam keseharian.',
+                                  context.tr('tentang_visi_isi'),
                                   style: textTheme.bodyMedium,
                                 ),
                               ),
                               DefaultSection(
-                                title: 'Tiga Pilar Utama',
+                                title: context.tr('tentang_pilar_judul'),
                                 titleStyle: textTheme.titleLarge,
                                 padding: const EdgeInsets.fromLTRB(
                                   24,
@@ -161,22 +165,34 @@ class _AboutTeduhScreenState extends State<AboutTeduhScreen> {
                                     _buildPillarCard(
                                       textTheme: textTheme,
                                       icon: Icons.park_outlined,
-                                      title: 'Mood Tracker & Pohon Kehidupan',
-                                      description: 'Pantau 7 dimensi emosimu setiap hari dan rawat pertumbuhan Pohon Kehidupan melalui kebiasaan check-in yang konsisten.',
+                                      title: context.tr(
+                                        'tentang_pilar_1_judul',
+                                      ),
+                                      description: context.tr(
+                                        'tentang_pilar_1_desc',
+                                      ),
                                     ),
                                     const SizedBox(height: 12),
                                     _buildPillarCard(
                                       textTheme: textTheme,
                                       icon: Icons.auto_stories_outlined,
-                                      title: 'Me & My Everyday Story',
-                                      description: 'Ruang diary pribadi yang aman untuk merefleksikan keseharianmu melalui 5 aspek kehidupan (God, Beloved, Feeling, Lifestyle, Passion).',
+                                      title: context.tr(
+                                        'tentang_pilar_2_judul',
+                                      ),
+                                      description: context.tr(
+                                        'tentang_pilar_2_desc',
+                                      ),
                                     ),
                                     const SizedBox(height: 12),
                                     _buildPillarCard(
                                       textTheme: textTheme,
                                       icon: Icons.support_agent_rounded,
-                                      title: 'Konseling Profesional',
-                                      description: 'Terhubung langsung dengan konselor dan psikolog terpercaya melalui sesi daring terjadwal, catatan perkembangan, dan Mail terpadu.',
+                                      title: context.tr(
+                                        'tentang_pilar_3_judul',
+                                      ),
+                                      description: context.tr(
+                                        'tentang_pilar_3_desc',
+                                      ),
                                     ),
                                   ],
                                 ),

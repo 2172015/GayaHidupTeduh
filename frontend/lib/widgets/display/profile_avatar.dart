@@ -1,18 +1,23 @@
 /// Komponen avatar profil melingkar standar lintas halaman.
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 
-/// Menampilkan foto profil atau ikon pengguna di dalam bingkai melingkar
-/// dengan opsi [badge] penanda aksi di sudut kanan bawah.
+/// Menampilkan foto profil (aset lokal, URL jaringan Supabase Storage, atau
+/// pratinjau bytes memori) di dalam bingkai melingkar dengan opsi [badge].
 class ProfileAvatar extends StatelessWidget {
   /// Prefix nilai aset untuk foto unggahan sementara berbasis ikon pengguna.
   static const String customIconPrefix = 'custom_user_icon';
 
-  /// Path aset gambar avatar.
+  /// Path aset lokal atau URL publik foto profil.
   final String? avatarAsset;
+
+  /// Bytes gambar sementara (digunakan saat pratinjau foto baru sebelum disimpan).
+  final Uint8List? memoryImageBytes;
 
   /// Diameter lingkaran avatar.
   final double size;
@@ -35,17 +40,67 @@ class ProfileAvatar extends StatelessWidget {
   const ProfileAvatar({
     super.key,
     required this.avatarAsset,
+    this.memoryImageBytes,
     this.size = 44,
     this.borderColor = AppColors.forestGreen,
-    this.borderWidth = 1.5,
+    this.borderWidth = 0.5,
     this.backgroundColor = AppColors.softMint,
     this.badge,
     this.onTap,
   });
 
+  bool get _hasMemoryImage =>
+      memoryImageBytes != null && memoryImageBytes!.isNotEmpty;
+
+  bool get _isNetworkUrl {
+    final value = avatarAsset?.trim().toLowerCase() ?? '';
+    return value.startsWith('http://') || value.startsWith('https://');
+  }
+
   bool get _useFallbackUserIcon {
     final value = avatarAsset?.trim() ?? '';
     return value.isEmpty || value.startsWith(customIconPrefix);
+  }
+
+  Widget _buildImageContent(Widget fallbackIcon) {
+    if (_hasMemoryImage) {
+      return Image.memory(
+        memoryImageBytes!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => Center(child: fallbackIcon),
+      );
+    }
+
+    if (_useFallbackUserIcon) {
+      return Center(child: fallbackIcon);
+    }
+
+    if (_isNetworkUrl) {
+      return Image.network(
+        avatarAsset!.trim(),
+        fit: BoxFit.cover,
+        loadingBuilder: (context, child, loadingProgress) {
+          if (loadingProgress == null) return child;
+          return Center(
+            child: SizedBox(
+              width: size * 0.34,
+              height: size * 0.34,
+              child: const CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.forestGreen,
+              ),
+            ),
+          );
+        },
+        errorBuilder: (_, _, _) => Center(child: fallbackIcon),
+      );
+    }
+
+    return Image.asset(
+      avatarAsset!,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => Center(child: fallbackIcon),
+    );
   }
 
   @override
@@ -73,15 +128,7 @@ class ProfileAvatar extends StatelessWidget {
           ),
         ],
       ),
-      child: ClipOval(
-        child: _useFallbackUserIcon
-            ? Center(child: fallbackIcon)
-            : Image.asset(
-                avatarAsset!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Center(child: fallbackIcon),
-              ),
-      ),
+      child: ClipOval(child: _buildImageContent(fallbackIcon)),
     );
 
     if (badge != null) {

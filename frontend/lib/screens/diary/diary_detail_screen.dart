@@ -1,6 +1,8 @@
 /// Halaman detail baca untuk satu halaman cerita diary.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/l10n/app_date_formatter.dart';
@@ -9,25 +11,23 @@ import '../../core/navigation/app_navigator.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/diary/diary.dart';
 import '../../models/diary/diary_detail.dart';
+import '../../services/ai_summary_service.dart';
 import '../../services/diary_service.dart';
 import '../../widgets/dialogs/teduh_confirm_dialog.dart';
 import '../../widgets/dialogs/teduh_loading_overlay.dart';
+import '../../widgets/display/editorial_highlight.dart';
 import '../../widgets/display/pill.dart';
 import '../../widgets/layout/teduh_bottom_action_bar.dart';
 import '../../widgets/layout/teduh_scaffold.dart';
 import '../../widgets/layout/teduh_scroll_header.dart';
 import '../../widgets/sections/default_hero_section.dart';
+import '../../widgets/sections/default_section.dart';
 import 'widgets/diary_aspect_section.dart';
 
 /// Layar tampilan baca untuk melihat seluruh isi refleksi pada satu [Diary].
 class DiaryDetailScreen extends StatefulWidget {
-  /// Data halaman diary yang sedang dibuka.
   final Diary diary;
-
-  /// Layanan data diary untuk aksi penghapusan.
   final DiaryService diaryService;
-
-  /// Jika `true` (misalnya dibuka dari POV Counselor), tombol edit & hapus disembunyikan.
   final bool isReadOnly;
 
   const DiaryDetailScreen({
@@ -47,6 +47,8 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   final ScrollController _scrollController = ScrollController();
 
   late Diary _currentDiary;
+  String? _liveAiSummary;
+  StreamSubscription<AiSummaryUpdateEvent>? _aiSummarySub;
   double _scrollProgress = 0.0;
   final bool _hasUpdated = false;
   bool _isDeleting = false;
@@ -57,7 +59,15 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
   void initState() {
     super.initState();
     _currentDiary = widget.diary;
+    _liveAiSummary = widget.diary.aiSummary;
     _scrollController.addListener(_onScroll);
+    _aiSummarySub = AiSummaryService.onSummaryUpdated.listen((event) {
+      if (!mounted) return;
+      if (event.target == AiSummaryTarget.diary &&
+          event.recordId == _currentDiary.diaryId) {
+        setState(() => _liveAiSummary = event.summary);
+      }
+    });
   }
 
   void _onScroll() {
@@ -73,6 +83,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
 
   @override
   void dispose() {
+    _aiSummarySub?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
@@ -130,6 +141,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final canModify = _canModify;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
@@ -150,10 +162,18 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
       _currentDiary.createdAt.toLocal(),
       context: context,
     );
-    final updatedLabel = AppDateFormatter.formatShortDate(
-      _currentDiary.updatedAt.toLocal(),
-      context: context,
-    );
+
+    final meetsMinAspects =
+        filledEntries.length >= DiaryService.minAspectsForAiSummary;
+    final isAiPending =
+        meetsMinAspects &&
+        AiSummaryService.isPending(
+          _liveAiSummary,
+          referenceTime: _currentDiary.updatedAt,
+        );
+    final hasValidAiSummary =
+        meetsMinAspects && AiSummaryService.hasCompletedSummary(_liveAiSummary);
+    final showMinAspectHint = canModify && !meetsMinAspects;
 
     return PopScope(
       canPop: false,
@@ -164,6 +184,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
         isLoading: _isDeleting,
         message: context.tr('diary_detail_menghapus'),
         child: TeduhScaffold(
+          backgroundColor: AppColors.forestGreen,
           useGradient: false,
           safeAreaTop: false,
           bottomActionBar: canModify
@@ -214,13 +235,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                                     icon: Icons.calendar_today_outlined,
                                     label: createdLabel,
                                   ),
-                                  TeduhMetaItem(
-                                    icon: Icons.update_rounded,
-                                    label: context.tr(
-                                      'diary_detail_diperbarui',
-                                      params: {'date': updatedLabel},
-                                    ),
-                                  ),
                                 ],
                                 statusPills: [
                                   Pill(
@@ -241,25 +255,6 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                                         ? AppColors.bodyText
                                         : AppColors.pureWhite,
                                   ),
-                                  if (!widget.isReadOnly)
-                                    Pill(
-                                      icon: canModify
-                                          ? Icons.edit_outlined
-                                          : Icons.lock_clock_outlined,
-                                      label: context.tr(
-                                        canModify
-                                            ? 'diary_detail_dapat_diedit'
-                                            : 'diary_detail_terkunci',
-                                      ),
-                                      backgroundColor: canModify
-                                          ? AppColors.sageGreen
-                                          : AppColors.pureWhite.withValues(
-                                              alpha: 0.16,
-                                            ),
-                                      foregroundColor: canModify
-                                          ? AppColors.forestGreen
-                                          : AppColors.offWhite,
-                                    ),
                                 ],
                                 trailingAction: !canModify
                                     ? null
@@ -295,14 +290,129 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
-                                children: orderedEntries.map((entry) {
-                                  final detail = entry.value;
-                                  return DiaryAspectSection(
-                                    aspect: detail.aspect,
-                                    isReadOnly: true,
-                                    readOnlyText: detail.content,
-                                  );
-                                }).toList(),
+                                children: [
+                                  if (isAiPending)
+                                    DefaultSection(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        24,
+                                        20,
+                                        24,
+                                        20,
+                                      ),
+                                      showBottomDivider: true,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Pill(
+                                            icon: Icons.hourglass_top_rounded,
+                                            label: context.tr(
+                                              'ai_summary_pending_badge',
+                                            ),
+                                            backgroundColor: AppColors.sand,
+                                            foregroundColor: AppColors.bodyText,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          EditorialHighlight(
+                                            accentColor: AppColors.sand,
+                                            child: Row(
+                                              children: [
+                                                const SizedBox(
+                                                  width: 15,
+                                                  height: 15,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                        color: AppColors
+                                                            .forestGreen,
+                                                      ),
+                                                ),
+                                                const SizedBox(width: 10),
+                                                Expanded(
+                                                  child: Text(
+                                                    context.tr(
+                                                      'ai_summary_pending',
+                                                    ),
+                                                    style: textTheme.bodyMedium
+                                                        ?.copyWith(
+                                                          color: AppColors
+                                                              .mutedText,
+                                                          fontStyle:
+                                                              FontStyle.italic,
+                                                        ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  else if (hasValidAiSummary)
+                                    DefaultSection(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        24,
+                                        20,
+                                        24,
+                                        20,
+                                      ),
+                                      showBottomDivider: true,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Pill(
+                                            icon: Icons.auto_awesome_rounded,
+                                            label: context.tr(
+                                              'diary_detail_ringkasan_ai',
+                                            ),
+                                            backgroundColor: AppColors.sand,
+                                            foregroundColor: AppColors.bodyText,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          EditorialHighlight(
+                                            accentColor:
+                                                AppColors.lightForestGreen,
+                                            child: Text(
+                                              _liveAiSummary!.trim(),
+                                              style: textTheme.bodyMedium,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  else if (showMinAspectHint)
+                                    DefaultSection(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        24,
+                                        18,
+                                        24,
+                                        18,
+                                      ),
+                                      showBottomDivider: true,
+                                      child: EditorialHighlight(
+                                        accentColor: AppColors.sand,
+                                        child: Text(
+                                          context.tr(
+                                            'diary_detail_min_aspek_info',
+                                          ),
+                                          style: textTheme.bodySmall?.copyWith(
+                                            color: AppColors.mutedText,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ...orderedEntries.map((entry) {
+                                    final detail = entry.value;
+                                    return DiaryAspectSection(
+                                      aspect: detail.aspect,
+                                      isReadOnly: true,
+                                      readOnlyText: detail.content,
+                                    );
+                                  }),
+                                ],
                               ),
                             ),
                           ),

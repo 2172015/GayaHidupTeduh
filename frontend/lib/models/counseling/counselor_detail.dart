@@ -1,8 +1,9 @@
-/// Detail khusus konselor (`counselor_details`) yang berelasi 1-to-1 ke `users`
-/// melalui [userId]. Menggantikan model `Counselor` lama.
+/// Detail khusus konselor (`counselor_details`) yang berelasi 1-to-1 ke `user_data`
+/// melalui [userId], dilengkapi status verifikasi turunan dari view.
 library;
 
 import 'counselor_review.dart';
+import 'verification_doc.dart';
 
 class CounselorDetail {
   /// Daftar 5 blok slot waktu master per hari.
@@ -14,10 +15,10 @@ class CounselorDetail {
     '18:00 - 20:00',
   ];
 
-  /// FK 1-to-1 ke `users.id`.
+  /// FK 1-to-1 ke `user_data.id`.
   final String userId;
 
-  /// Profesi/gelar konselor (mis. 'Psikolog', 'Counselor', 'Therapist').
+  /// Profesi/gelar konselor (mis. 'Psikolog Klinis', 'Konselor', 'Therapist').
   final String professionTitle;
 
   /// Spesialisasi utama konselor.
@@ -29,10 +30,33 @@ class CounselorDetail {
   /// Tarif default per sesi (dalam Rupiah).
   final int feePerSession;
 
-  /// Status verifikasi yang diberikan oleh Admin (menampilkan centang biru).
-  final bool isVerified;
+  /// Status verifikasi turunan dari `counselor_verification_status_view` / `counselor_ratings_view`.
+  final CounselorVerificationStatus verificationStatus;
 
-  /// Rating rata-rata dan jumlah ulasan (dari tabel `counselor_reviews`).
+  /// Batas akhir masa tenggang status terverifikasi (akhir bulan 23:59:59 WIB)
+  /// yang dihitung otomatis dari `verification_requests.created_at`.
+  final DateTime? verifiedGraceUntil;
+
+  /// Catatan opsional dari Admin pada `verification_reviews` terbaru.
+  final String? verificationNote;
+
+  /// ID pengajuan verifikasi terbaru (`verification_requests.id`).
+  final String? latestVerificationRequestId;
+
+  /// Nama Admin yang terakhir meninjau pengajuan verifikasi.
+  final String? latestReviewedByAdminName;
+
+  /// Waktu peninjauan verifikasi terakhir.
+  final DateTime? latestReviewedAt;
+
+  /// Status terverifikasi efektif (menampilkan centang biru).
+  bool get isVerified =>
+      verificationStatus == CounselorVerificationStatus.verified ||
+      (verificationStatus == CounselorVerificationStatus.pending &&
+          verifiedGraceUntil != null &&
+          DateTime.now().isBefore(verifiedGraceUntil!));
+
+  /// Rating rata-rata dan jumlah ulasan.
   final double rating;
   final int reviewCount;
   final List<CounselorReview> reviews;
@@ -48,7 +72,12 @@ class CounselorDetail {
     required this.specialty,
     required this.bio,
     required this.feePerSession,
-    this.isVerified = false,
+    this.verificationStatus = CounselorVerificationStatus.unverified,
+    this.verifiedGraceUntil,
+    this.verificationNote,
+    this.latestVerificationRequestId,
+    this.latestReviewedByAdminName,
+    this.latestReviewedAt,
     this.rating = 0.0,
     this.reviewCount = 0,
     this.reviews = const [],
@@ -137,6 +166,7 @@ class CounselorDetail {
     return slotsForDate(date)
         .where(
           (slot) =>
+              !isSlotBooked(slot) &&
               isSlotWithinLeadTime(date, slot, referenceNow: referenceNow),
         )
         .toList();
@@ -148,7 +178,14 @@ class CounselorDetail {
     String? specialty,
     String? bio,
     int? feePerSession,
-    bool? isVerified,
+    CounselorVerificationStatus? verificationStatus,
+    DateTime? verifiedGraceUntil,
+    bool clearVerifiedGraceUntil = false,
+    String? verificationNote,
+    bool clearVerificationNote = false,
+    String? latestVerificationRequestId,
+    String? latestReviewedByAdminName,
+    DateTime? latestReviewedAt,
     double? rating,
     int? reviewCount,
     List<CounselorReview>? reviews,
@@ -162,7 +199,18 @@ class CounselorDetail {
       specialty: specialty ?? this.specialty,
       bio: bio ?? this.bio,
       feePerSession: feePerSession ?? this.feePerSession,
-      isVerified: isVerified ?? this.isVerified,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+      verifiedGraceUntil: clearVerifiedGraceUntil
+          ? null
+          : (verifiedGraceUntil ?? this.verifiedGraceUntil),
+      verificationNote: clearVerificationNote
+          ? null
+          : (verificationNote ?? this.verificationNote),
+      latestVerificationRequestId:
+          latestVerificationRequestId ?? this.latestVerificationRequestId,
+      latestReviewedByAdminName:
+          latestReviewedByAdminName ?? this.latestReviewedByAdminName,
+      latestReviewedAt: latestReviewedAt ?? this.latestReviewedAt,
       rating: rating ?? this.rating,
       reviewCount: reviewCount ?? this.reviewCount,
       reviews: reviews ?? this.reviews,
@@ -173,24 +221,45 @@ class CounselorDetail {
   }
 
   factory CounselorDetail.fromJson(Map<String, dynamic> json) {
+    final rawStatus = json['verification_status']?.toString();
+    final parsedStatus = (rawStatus != null && rawStatus.trim().isNotEmpty)
+        ? CounselorVerificationStatus.fromDbValue(rawStatus)
+        : ((json['is_verified'] == true || json['is_verified'] == 1)
+              ? CounselorVerificationStatus.verified
+              : CounselorVerificationStatus.unverified);
+
     return CounselorDetail(
-      userId: json['user_id']?.toString() ?? '',
-      professionTitle: json['profession_title'] ?? 'Konselor',
-      specialty: json['specialty'] ?? '',
-      bio: json['bio'] ?? '',
-      feePerSession: (json['fee_per_session'] as num?)?.toInt() ?? 150000,
-      isVerified: json['is_verified'] == true || json['is_verified'] == 1,
-      rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
-      reviewCount: (json['review_count'] as num?)?.toInt() ?? 0,
+      userId: (json['user_data_id'] ?? json['user_id'])?.toString() ?? '',
+      professionTitle:
+          json['profession_title']?.toString().trim() ?? 'Counselor',
+      specialty: json['specialty']?.toString().trim() ?? '',
+      bio: json['bio']?.toString() ?? '',
+      feePerSession:
+          ((json['default_fee'] ?? json['fee_per_session']) as num?)?.toInt() ??
+          150000,
+      verificationStatus: parsedStatus,
+      verifiedGraceUntil: DateTime.tryParse(
+        json['verified_grace_until']?.toString() ?? '',
+      )?.toLocal(),
+      verificationNote: json['verification_note']?.toString(),
+      latestVerificationRequestId: json['latest_request_id']?.toString(),
+      latestReviewedByAdminName: json['latest_review_admin_name']?.toString(),
+      latestReviewedAt: DateTime.tryParse(
+        json['latest_reviewed_at']?.toString() ?? '',
+      )?.toLocal(),
+      rating:
+          ((json['average_rating'] ?? json['rating']) as num?)?.toDouble() ??
+          0.0,
+      reviewCount:
+          ((json['total_reviews'] ?? json['review_count']) as num?)?.toInt() ??
+          0,
     );
   }
 
   Map<String, dynamic> toJson() => {
-    'user_id': userId,
+    'user_data_id': userId,
     'profession_title': professionTitle,
     'specialty': specialty,
-    'bio': bio,
-    'fee_per_session': feePerSession,
-    'is_verified': isVerified,
+    'default_fee': feePerSession,
   };
 }

@@ -4,8 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/config/supabase_config.dart';
 import '../core/l10n/app_i18n.dart';
 import '../core/l10n/locale_controller.dart';
+import '../core/utils/session_timeout_manager.dart';
 import '../models/user/user_model.dart';
-import '../models/user/user_profile.dart';
 
 abstract class AuthService {
   Future<UserModel?> getCurrentUser();
@@ -22,7 +22,7 @@ class SupabaseAuthService implements AuthService {
 
   Future<UserModel?> _fetchUserProfile(User authUser) async {
     final row = await _client
-        .from('profiles')
+        .from('user_data')
         .select(
           '*, user_roles(*), counselor_details(*), user_settings(settings)',
         )
@@ -32,7 +32,6 @@ class SupabaseAuthService implements AuthService {
 
     if (row == null) return null;
 
-    // Sinkronkan preferensi bahasa dari Supabase jika sudah pernah disimpan akun ini
     final rawSettingsWrap = row['user_settings'];
     Map<String, dynamic>? settingsMap;
     if (rawSettingsWrap is Map<String, dynamic>) {
@@ -61,11 +60,22 @@ class SupabaseAuthService implements AuthService {
 
   @override
   Future<UserModel?> getCurrentUser() async {
+    final isSessionValid = await SessionTimeoutManager.validateOrExpireSession(
+      client: _client,
+    );
+    if (!isSessionValid) return null;
+
     final authUser = _client.auth.currentUser;
     if (authUser == null) return null;
 
     try {
-      return await _fetchUserProfile(authUser);
+      final profile = await _fetchUserProfile(authUser);
+      if (profile == null) {
+        await SessionTimeoutManager.clear();
+        await _client.auth.signOut();
+        return null;
+      }
+      return profile;
     } catch (_) {
       return null;
     }
@@ -78,7 +88,6 @@ class SupabaseAuthService implements AuthService {
     try {
       String emailToUse = trimmed;
 
-      // Jika input bukan email, tukar username -> email via RPC database
       if (!trimmed.contains('@')) {
         final resolvedEmail = await _client.rpc(
           'get_email_by_username',
@@ -103,10 +112,12 @@ class SupabaseAuthService implements AuthService {
 
       final profile = await _fetchUserProfile(authUser);
       if (profile == null) {
+        await SessionTimeoutManager.clear();
         await _client.auth.signOut();
         throw Exception(AppI18n.t('auth_galat_profil_kosong'));
       }
 
+      await SessionTimeoutManager.markLogin();
       return profile;
     } on AuthException catch (e) {
       final msg = e.message.toLowerCase();
@@ -154,7 +165,6 @@ class SupabaseAuthService implements AuthService {
         throw Exception(AppI18n.t('auth_galat_daftar_umum'));
       }
 
-      // Langsung simpan preferensi bahasa & email promosi ke user_settings
       await _client
           .from('user_settings')
           .update({
@@ -166,7 +176,11 @@ class SupabaseAuthService implements AuthService {
               'accepts_promo_emails': user.acceptsPromoEmails ?? false,
             },
           })
-          .eq('profile_id', authUser.id);
+          .eq('user_data_id', authUser.id);
+
+      if (authRes.session != null) {
+        await SessionTimeoutManager.markLogin();
+      }
 
       final profile = await _fetchUserProfile(authUser);
       if (profile != null) {
@@ -193,52 +207,7 @@ class SupabaseAuthService implements AuthService {
 
   @override
   Future<void> logout() async {
+    await SessionTimeoutManager.clear();
     await _client.auth.signOut();
   }
-}
-
-class MockAuthService implements AuthService {
-  final String _demoClientUsername = 'Client';
-  final String _demoClientPassword = 'client123';
-
-  @override
-  Future<UserModel?> getCurrentUser() async {
-    await Future.delayed(const Duration(milliseconds: 900));
-    return null;
-  }
-
-  @override
-  Future<UserModel> register(UserModel user) async {
-    await Future.delayed(const Duration(milliseconds: 600));
-    final defaultAvatar = UserProfile.defaultAvatarForGender(user.gender);
-    return user.copyWith(
-      id: user.id.isNotEmpty
-          ? user.id
-          : DateTime.now().millisecondsSinceEpoch.toString(),
-      profilePicture: (user.profilePicture ?? '').trim().isNotEmpty
-          ? user.profilePicture
-          : defaultAvatar,
-    );
-  }
-
-  @override
-  Future<UserModel> login(String identifier, String password) async {
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (identifier == _demoClientUsername && password == _demoClientPassword) {
-      return const UserModel(
-        id: '1',
-        username: 'Client',
-        email: 'user@teduh.id',
-        fullName: 'User Teduh',
-        phoneNumber: '+6281234567890',
-        profilePicture: 'assets/images/profilepicture/male_1.jpg',
-      );
-    }
-    throw Exception(
-      'Nama pengguna atau kata sandi salah. (Demo: $_demoClientUsername / $_demoClientPassword)',
-    );
-  }
-
-  @override
-  Future<void> logout() async {}
 }

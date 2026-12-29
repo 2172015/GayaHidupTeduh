@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/theme/app_colors.dart';
 
 class CounselorBottomNav extends StatelessWidget {
@@ -21,22 +22,22 @@ class CounselorBottomNav extends StatelessWidget {
       (
         icon: Icons.dashboard_outlined,
         activeIcon: Icons.dashboard_rounded,
-        label: 'Beranda',
+        label: context.tr('nav_beranda'),
       ),
       (
         icon: Icons.calendar_month_outlined,
         activeIcon: Icons.calendar_month_rounded,
-        label: 'Jadwal',
+        label: context.tr('nav_jadwal'),
       ),
       (
         icon: Icons.event_note_outlined,
         activeIcon: Icons.event_note_rounded,
-        label: 'Sesi Klien',
+        label: context.tr('nav_sesi_klien'),
       ),
       (
         icon: Icons.person_outline_rounded,
         activeIcon: Icons.person_rounded,
-        label: 'Profil',
+        label: context.tr('nav_profil'),
       ),
     ];
 
@@ -91,6 +92,8 @@ class CounselorBottomNav extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: isSelected

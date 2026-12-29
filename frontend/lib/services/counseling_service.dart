@@ -1,3 +1,12 @@
+/// Layanan Supabase-native khusus sesi konseling (Client & Counselor) serta manajemen jadwal konselor.
+library;
+
+import 'dart:async';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../core/config/supabase_config.dart';
+import '../models/common/payment_method_type.dart';
 import '../models/counseling/booking_slot_item.dart';
 import '../models/counseling/counseling_booking.dart';
 import '../models/counseling/counseling_schedule.dart';
@@ -5,45 +14,22 @@ import '../models/counseling/counseling_session_status.dart';
 import '../models/counseling/counselor_detail.dart';
 import '../models/counseling/counselor_note.dart';
 import '../models/counseling/counselor_schedule_template.dart';
-import '../models/common/payment_method_type.dart';
+import '../models/counseling/verification_doc.dart';
+import '../models/user/role_model.dart';
 import '../models/user/user_profile.dart';
-import 'profile_service.dart';
+import 'payment_service.dart';
 
 abstract class CounselingService {
-  Future<CounselingBooking> cancelBooking(String sessionId);
-  List<UserProfile> getCounselors();
-  List<BookingSlotItem> getCartItems();
-
-  /// Konselor aktif yang terkunci di keranjang saat ini (1 konselor per checkout).
-  UserProfile? get activeCartCounselor;
-
-  void toggleCartSlot({
-    required UserProfile counselor,
-    required DateTime date,
-    required String timeSlot,
-  });
-  void removeCartSlot(String slotItemId);
-  void loadBookingIntoCart(CounselingBooking booking);
-  void clearCart();
-
+  // Sesi Konseling (Client & Counselor)
   Future<List<CounselingBooking>> getUserBookings(String userId);
-  Future<CounselingBooking> createPendingBooking({
-    required String userId,
-    required List<BookingSlotItem> items,
-    required Map<String, String> messages,
-    required PaymentMethodType paymentMethod,
-    String? existingPendingSessionId,
-  });
-  Future<void> confirmPayment(String sessionId);
+  Future<List<CounselingBooking>> getCounselorBookings(String counselorId);
+  Future<CounselingBooking?> getBookingBySessionId(String sessionId);
+  Future<CounselingBooking> cancelBooking(String sessionId);
   Future<CounselingBooking> submitSessionReview({
     required String sessionId,
     required int rating,
     required String reviewText,
   });
-
-  // Kontrak method POV Counselor
-  Future<List<CounselingBooking>> getCounselorBookings(String counselorId);
-  Future<CounselingBooking?> getBookingBySessionId(String sessionId);
   Future<CounselingBooking> completeSession(String sessionId);
   Future<CounselingBooking> addCounselorNote({
     required String sessionId,
@@ -53,18 +39,23 @@ abstract class CounselingService {
     required String sessionId,
     required String meetLink,
   });
-  Future<UserProfile> updateCounselorSchedule({
-    required String counselorId,
-    required Map<String, List<String>> scheduleByDate,
-  });
 
-  // Sistem Jadwal Preset & Slot Individual
+  // Sistem Jadwal Preset & Slot Individual (POV Counselor)
+  Future<List<CounselorScheduleTemplate>> getAllScheduleTemplates(
+    String counselorId,
+  );
   Future<List<CounselorScheduleTemplate>> getSavedScheduleTemplates(
     String counselorId,
   );
   Future<CounselorScheduleTemplate?> getTemplateById(String templateId);
+  Future<void> removeSavedPreset(String templateId);
   Future<List<CounselingSchedule>> getCounselorSchedules(String counselorId);
   Future<List<CounselingSchedule>> createSchedulesFromTemplate({
+    required CounselorScheduleTemplate template,
+    List<DateTime> excludedDates = const [],
+    bool overwriteConflicts = false,
+  });
+  Future<List<CounselingSchedule>> updateScheduleGroup({
     required CounselorScheduleTemplate template,
     List<DateTime> excludedDates = const [],
     bool overwriteConflicts = false,
@@ -79,370 +70,452 @@ abstract class CounselingService {
   Future<void> deleteScheduleTemplate(String templateId);
 }
 
-class MockCounselingService implements CounselingService {
-  static bool _seeded = false;
+class SupabaseCounselingService implements CounselingService {
+  static const String _sessionSelectQuery = '''
+    id, counseling_schedule_id, client_user_data_id, counselor_user_data_id,
+    client_notes, meet_link, status, user_rating, user_review, created_at,
+    counseling_schedules(id, schedule_date, start_time, end_time, fee, status),
+    counselor:user_data!counseling_sessions_counselor_user_data_id_fkey(
+      id, user_code, username, full_name, phone, gender, avatar_asset, bio,
+      counselor_details(
+        profession_title, specialty, default_fee
+      )
+    ),
+    counseling_notes(id, content, created_at),
+    transaction_details(
+      transaction_id, subtotal_price,
+      transactions(
+        id, payment_method, payment_status,
+        discount_amount, total_payment, expires_at, created_at
+      )
+    )
+  ''';
 
-  static final List<BookingSlotItem> _cart = [];
-  static final List<CounselorScheduleTemplate> _templates = [];
-  static final List<CounselingSchedule> _schedules = [];
-  static final List<CounselingBooking> _bookings = [];
+  final SupabaseClient _client;
+  final PaymentService _paymentService;
 
-  MockCounselingService() {
-    _ensureSeeded();
+  SupabaseCounselingService({
+    SupabaseClient? client,
+    PaymentService? paymentService,
+  }) : _client = client ?? SupabaseConfig.client,
+       _paymentService =
+           paymentService ?? SupabasePaymentService(client: client);
+
+  String _formatTimeRange(String startRaw, String endRaw) {
+    final start = startRaw.length >= 5 ? startRaw.substring(0, 5) : startRaw;
+    final end = endRaw.length >= 5 ? endRaw.substring(0, 5) : endRaw;
+    return '$start - $end';
   }
 
-  void _ensureSeeded() {
-    if (_seeded) return;
-    _seeded = true;
-
-    final c1 = MockProfileService.getUserByIdSync('c1')!;
-    final c2 = MockProfileService.getUserByIdSync('c2')!;
-    final c3 = MockProfileService.getUserByIdSync('c3')!;
-
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final tomorrow = today.add(const Duration(days: 1));
-    final dayAfter = today.add(const Duration(days: 2));
-
-    _bookings.addAll([
-      CounselingBooking(
-        sessionId: '#CS-2089202611',
-        userId: '278392',
-        items: [
-          BookingSlotItem(
-            id: 'init-1',
-            counselor: c1,
-            date: DateTime(2026, 11, 29),
-            timeSlot: '08:00 - 10:00',
-          ),
-        ],
-        status: CounselingSessionStatus.pendingPayment,
-        paymentMethod: PaymentMethodType.bcaVirtualAccount,
-        createdAt: DateTime(2026, 11, 25, 10, 0),
-      ),
-      CounselingBooking(
-        sessionId: '#CS-2089202612',
-        userId: '278392',
-        items: [
-          BookingSlotItem(
-            id: 'init-2',
-            counselor: c2,
-            date: tomorrow,
-            timeSlot: '10:00 - 11:00',
-          ),
-        ],
-        status: CounselingSessionStatus.scheduled,
-        meetLink: 'https://meet.google.com/teduh-clara-aktif',
-        notes: [
-          CounselorNote(
-            id: 'n1',
-            date: DateTime(2026, 11, 19),
-            content: 'Klien sudah mulai mampu mengenali pemicu stres harian dengan baik.',
-          ),
-        ],
-        createdAt: now.subtract(const Duration(days: 2)),
-      ),
-      CounselingBooking(
-        sessionId: '#CS-2089202609',
-        userId: '278392',
-        items: [
-          BookingSlotItem(
-            id: 'init-3',
-            counselor: c3,
-            date: DateTime(2026, 8, 17),
-            timeSlot: '08:00 - 10:00',
-          ),
-        ],
-        status: CounselingSessionStatus.cancelled,
-        createdAt: DateTime(2026, 8, 15, 9, 0),
-      ),
-      CounselingBooking(
-        sessionId: '#CS-2089202610',
-        userId: '278392',
-        items: [
-          BookingSlotItem(
-            id: 'init-4',
-            counselor: c2,
-            date: DateTime(2026, 11, 18),
-            timeSlot: '10:00 - 12:00',
-          ),
-        ],
-        status: CounselingSessionStatus.completed,
-        meetLink: 'https://meet.google.com/teduh-cs-2089',
-        notes: [
-          CounselorNote(
-            id: 'n1',
-            date: DateTime(2026, 11, 19),
-            content: 'The patient is very good at handling his own emotions, but need to be open to others about his feelings',
-          ),
-          CounselorNote(
-            id: 'n2',
-            date: DateTime(2026, 11, 23),
-            content: 'Great improvement, the patient has a better understanding of his emotion, and has opened up his feelings',
-          ),
-        ],
-        createdAt: DateTime(2026, 11, 16, 11, 0),
-      ),
-    ]);
-
-    final weekdayTemplate = CounselorScheduleTemplate(
-      id: 'tpl-c2-reguler',
-      counselorId: 'c2',
-      title: 'Jadwal Reguler Pagi & Sore',
-      durationMinutes: 60,
-      defaultPrice: 250500,
-      repeatType: ScheduleRepeatType.weeklyForever,
-      startDate: today,
-      weeklyRules: {
-        for (final wd in [1, 2, 3, 4, 5])
-          wd: const [
-            ScheduleTimeWindow(startMinutes: 9 * 60, endMinutes: 12 * 60),
-            ScheduleTimeWindow(startMinutes: 15 * 60, endMinutes: 17 * 60),
-          ],
-      },
-      isSaved: true,
-    );
-
-    _templates.add(weekdayTemplate);
-
-    _schedules.addAll([
-      CounselingSchedule(
-        id: 'sch-seed-1',
-        templateId: weekdayTemplate.id,
-        startAt: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 9, 0),
-        endAt: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 10, 0),
-        price: 250500,
-        status: CounselingScheduleStatus.available,
-      ),
-      CounselingSchedule(
-        id: 'sch-seed-2',
-        templateId: weekdayTemplate.id,
-        startAt: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 10, 0),
-        endAt: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 11, 0),
-        price: 250500,
-        status: CounselingScheduleStatus.booked,
-        bookingSessionId: '#CS-2089202612',
-      ),
-      CounselingSchedule(
-        id: 'sch-seed-3',
-        templateId: weekdayTemplate.id,
-        startAt: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 15, 0),
-        endAt: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 16, 0),
-        price: 250500,
-        status: CounselingScheduleStatus.available,
-      ),
-      CounselingSchedule(
-        id: 'sch-seed-4',
-        templateId: weekdayTemplate.id,
-        startAt: DateTime(dayAfter.year, dayAfter.month, dayAfter.day, 10, 0),
-        endAt: DateTime(dayAfter.year, dayAfter.month, dayAfter.day, 11, 0),
-        price: 250500,
-        status: CounselingScheduleStatus.available,
-      ),
-      CounselingSchedule(
-        id: 'sch-seed-5',
-        templateId: weekdayTemplate.id,
-        startAt: DateTime(dayAfter.year, dayAfter.month, dayAfter.day, 16, 0),
-        endAt: DateTime(dayAfter.year, dayAfter.month, dayAfter.day, 17, 0),
-        price: 275000,
-        status: CounselingScheduleStatus.available,
-      ),
-    ]);
-
-    _syncCounselorScheduleMap('c2');
+  String _formatSqlTime(DateTime d) {
+    final h = d.hour.toString().padLeft(2, '0');
+    final m = d.minute.toString().padLeft(2, '0');
+    return '$h:$m:00';
   }
-
-  void _autoCompleteExpiredSessions() {
-    final now = DateTime.now();
-
-    for (int i = 0; i < _bookings.length; i++) {
-      final b = _bookings[i];
-      if (b.status == CounselingSessionStatus.scheduled &&
-          now.isAfter(b.sessionEndAt)) {
-        _bookings[i] = b.copyWith(status: CounselingSessionStatus.completed);
-      }
-    }
-
-    for (int i = 0; i < _schedules.length; i++) {
-      final s = _schedules[i];
-      if (s.status != CounselingScheduleStatus.completed &&
-          now.isAfter(s.endAt)) {
-        _schedules[i] = s.copyWith(status: CounselingScheduleStatus.completed);
-      }
-    }
-  }
-
-  String? _ownerCounselorIdOf(CounselingSchedule schedule) {
-    final tpl = _templates
-        .where((t) => t.id == schedule.templateId)
-        .firstOrNull;
-    return tpl?.counselorId;
-  }
-
-  void _syncCounselorScheduleMap(String counselorId) {
-    final user = MockProfileService.getUserByIdSync(counselorId);
-    final detail = user?.counselorDetail;
-    if (user == null || detail == null) return;
-
-    final map = <String, List<String>>{};
-    for (final s in _schedules) {
-      if (_ownerCounselorIdOf(s) != counselorId) continue;
-      if (s.status != CounselingScheduleStatus.available) continue;
-      final key = CounselorDetail.dateKey(s.startAt);
-      map.putIfAbsent(key, () => []).add(s.timeSlotLabel);
-    }
-
-    for (final list in map.values) {
-      list.sort();
-    }
-
-    MockProfileService.saveUserSync(
-      user.copyWith(counselorDetail: detail.copyWith(scheduleByDate: map)),
-    );
-  }
-
-  @override
-  List<UserProfile> getCounselors() => MockProfileService.getCounselorsSync();
-
-  @override
-  List<BookingSlotItem> getCartItems() => List.unmodifiable(_cart);
-
-  @override
-  UserProfile? get activeCartCounselor =>
-      _cart.isEmpty ? null : _cart.first.counselor;
 
   String _buildSlotId(String counselorId, DateTime date, String timeSlot) {
-    final dateKey = '${date.year}${date.month}${date.day}';
+    final dateKey = CounselorDetail.dateKey(date);
     return '$counselorId-$dateKey-$timeSlot';
   }
 
-  @override
-  void toggleCartSlot({
-    required UserProfile counselor,
-    required DateTime date,
-    required String timeSlot,
+  DateTime _combineDateAndSqlTime(String dateStr, String timeStr) {
+    final date = DateTime.tryParse(dateStr) ?? DateTime.now();
+    final parts = timeStr.split(':');
+    final hour = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? 0) : 0;
+    final minute = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
+    return DateTime(date.year, date.month, date.day, hour, minute);
+  }
+
+  /// Mengambil status verifikasi & rating konselor dari `counselor_ratings_view`
+  /// (aman diakses oleh Client maupun Counselor tanpa menabrak RLS `verification_requests`).
+  Future<Map<String, Map<String, dynamic>>> _fetchCounselorVerificationMap(
+    Iterable<String> counselorIds,
+  ) async {
+    final ids = counselorIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    if (ids.isEmpty) return const {};
+
+    final rows = await _client
+        .from('counselor_ratings_view')
+        .select(
+          'counselor_user_data_id, verification_status, verified_grace_until, '
+          'is_verified, average_rating, total_reviews',
+        )
+        .inFilter('counselor_user_data_id', ids);
+
+    final map = <String, Map<String, dynamic>>{};
+    for (final raw in rows as List<dynamic>) {
+      if (raw is! Map<String, dynamic>) continue;
+      final cid = raw['counselor_user_data_id']?.toString() ?? '';
+      if (cid.isNotEmpty) map[cid] = raw;
+    }
+    return map;
+  }
+
+  UserProfile _parseCounselorFromSessionRow(
+    Map<String, dynamic> row, {
+    Map<String, Map<String, dynamic>> verifByCounselorId = const {},
   }) {
-    final detail = counselor.counselorDetail;
-    if (detail == null) return;
-    if (detail.isSlotBooked(timeSlot)) return;
-    if (!detail.isSlotWithinLeadTime(date, timeSlot)) return;
+    final counselorMap = row['counselor'] is Map<String, dynamic>
+        ? row['counselor'] as Map<String, dynamic>
+        : const <String, dynamic>{};
 
-    if (_cart.isNotEmpty && _cart.first.counselor.id != counselor.id) {
-      return;
+    final id =
+        counselorMap['id']?.toString() ??
+        row['counselor_user_data_id']?.toString() ??
+        '';
+    final gender = UserProfile.parseGender(counselorMap['gender']?.toString());
+    final rawAvatar = counselorMap['avatar_asset']?.toString().trim() ?? '';
+    final bio = counselorMap['bio']?.toString().trim() ?? '';
+
+    final rawDetail = counselorMap['counselor_details'];
+    Map<String, dynamic>? detailMap;
+    if (rawDetail is Map<String, dynamic>) {
+      detailMap = rawDetail;
+    } else if (rawDetail is List && rawDetail.isNotEmpty) {
+      final first = rawDetail.first;
+      if (first is Map<String, dynamic>) detailMap = first;
     }
 
-    final id = _buildSlotId(counselor.id, date, timeSlot);
-    final existingIdx = _cart.indexWhere((item) => item.id == id);
+    final verifMap = verifByCounselorId[id];
+    final professionTitle =
+        detailMap?['profession_title']?.toString().trim() ?? 'Counselor';
+    final specialty = detailMap?['specialty']?.toString().trim() ?? '';
 
-    if (existingIdx != -1) {
-      _cart.removeAt(existingIdx);
-    } else {
-      _cart.add(
-        BookingSlotItem(
-          id: id,
-          counselor: counselor,
-          date: DateTime(date.year, date.month, date.day),
-          timeSlot: timeSlot,
+    return UserProfile(
+      id: id,
+      userCode: counselorMap['user_code']?.toString() ?? '',
+      username: counselorMap['username']?.toString() ?? '',
+      email: '',
+      fullName: counselorMap['full_name']?.toString() ?? 'Counselor',
+      phoneNumber: counselorMap['phone']?.toString() ?? '',
+      gender: gender,
+      avatarAsset: rawAvatar.isNotEmpty
+          ? rawAvatar
+          : UserProfile.defaultAvatarForGender(gender),
+      bio: bio,
+      role: RoleModel.counselor,
+      counselorDetail: CounselorDetail(
+        userId: id,
+        professionTitle: professionTitle,
+        specialty: specialty,
+        bio: bio,
+        feePerSession: (detailMap?['default_fee'] as num?)?.toInt() ?? 0,
+        verificationStatus: CounselorVerificationStatus.fromDbValue(
+          verifMap?['verification_status']?.toString(),
         ),
-      );
-    }
+        verifiedGraceUntil: DateTime.tryParse(
+          verifMap?['verified_grace_until']?.toString() ?? '',
+        )?.toLocal(),
+        rating: (verifMap?['average_rating'] as num?)?.toDouble() ?? 0.0,
+        reviewCount: (verifMap?['total_reviews'] as num?)?.toInt() ?? 0,
+      ),
+    );
   }
 
-  @override
-  void removeCartSlot(String slotItemId) {
-    _cart.removeWhere((item) => item.id == slotItemId);
-  }
+  ({CounselingBooking booking, String? transactionId}) _parseSessionRow(
+    Map<String, dynamic> row, {
+    Map<String, Map<String, dynamic>> verifByCounselorId = const {},
+  }) {
+    final sessionId = row['id']?.toString() ?? '';
+    final clientId = row['client_user_data_id']?.toString() ?? '';
+    final counselor = _parseCounselorFromSessionRow(
+      row,
+      verifByCounselorId: verifByCounselorId,
+    );
 
-  @override
-  void loadBookingIntoCart(CounselingBooking booking) {
-    _cart
-      ..clear()
-      ..addAll(booking.items);
-  }
+    final scheduleMap = row['counseling_schedules'] is Map<String, dynamic>
+        ? row['counseling_schedules'] as Map<String, dynamic>
+        : const <String, dynamic>{};
 
-  @override
-  void clearCart() => _cart.clear();
+    final dateRaw = scheduleMap['schedule_date']?.toString() ?? '';
+    final date = DateTime.tryParse(dateRaw) ?? DateTime.now();
+    final timeSlot = _formatTimeRange(
+      scheduleMap['start_time']?.toString() ?? '09:00',
+      scheduleMap['end_time']?.toString() ?? '10:00',
+    );
+    final scheduleFee = (scheduleMap['fee'] as num?)?.toInt();
 
-  @override
-  Future<List<CounselingBooking>> getUserBookings(String userId) async {
-    await Future.delayed(const Duration(milliseconds: 200));
-    _autoCompleteExpiredSessions();
-    return _bookings.where((b) => b.userId == userId).toList();
-  }
+    final slotItem = BookingSlotItem(
+      id: _buildSlotId(counselor.id, date, timeSlot),
+      counselor: counselor,
+      date: DateTime(date.year, date.month, date.day),
+      timeSlot: timeSlot,
+      customFee: scheduleFee,
+    );
 
-  @override
-  Future<CounselingBooking> createPendingBooking({
-    required String userId,
-    required List<BookingSlotItem> items,
-    required Map<String, String> messages,
-    required PaymentMethodType paymentMethod,
-    String? existingPendingSessionId,
-  }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
+    final rawNotes = row['counseling_notes'] is List
+        ? row['counseling_notes'] as List<dynamic>
+        : const <dynamic>[];
+    final notes =
+        rawNotes
+            .whereType<Map<String, dynamic>>()
+            .map(
+              (n) => CounselorNote(
+                id: n['id']?.toString() ?? '',
+                date:
+                    DateTime.tryParse(n['created_at']?.toString() ?? '')
+                        ?.toLocal() ??
+                    DateTime.now(),
+                content: n['content']?.toString() ?? '',
+              ),
+            )
+            .toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
 
-    if (existingPendingSessionId != null) {
-      final idx = _bookings.indexWhere(
-        (b) => b.sessionId == existingPendingSessionId,
-      );
-      if (idx != -1) {
-        final updated = _bookings[idx].copyWith(
-          items: List<BookingSlotItem>.from(items),
-          counselorMessages: Map<String, String>.from(messages),
-          paymentMethod: paymentMethod,
-          status: CounselingSessionStatus.pendingPayment,
-        );
-        _bookings[idx] = updated;
-        clearCart();
-        return updated;
+    String? trxId;
+    var paymentMethod = PaymentMethodType.bcaVirtualAccount;
+    int discountAmount = 0;
+    int? totalPayment;
+    DateTime? paymentExpiresAt;
+
+    final rawTrxDetails = row['transaction_details'];
+    if (rawTrxDetails is List && rawTrxDetails.isNotEmpty) {
+      final firstDetail = rawTrxDetails.first;
+      if (firstDetail is Map<String, dynamic>) {
+        trxId = firstDetail['transaction_id']?.toString();
+        final trxMap = firstDetail['transactions'] is Map<String, dynamic>
+            ? firstDetail['transactions'] as Map<String, dynamic>
+            : null;
+        if (trxMap != null) {
+          paymentMethod = PaymentMethodType.fromDbValue(
+            trxMap['payment_method']?.toString(),
+          );
+          discountAmount = (trxMap['discount_amount'] as num?)?.toInt() ?? 0;
+          totalPayment = (trxMap['total_payment'] as num?)?.toInt();
+          final trxCreated = DateTime.tryParse(
+            trxMap['created_at']?.toString() ?? '',
+          )?.toLocal();
+          paymentExpiresAt =
+              DateTime.tryParse(trxMap['expires_at']?.toString() ?? '')
+                  ?.toLocal() ??
+              trxCreated?.add(const Duration(minutes: 15));
+        }
       }
     }
 
-    final newSessionId =
-        '#CS-${DateTime.now().millisecondsSinceEpoch.toString().substring(3)}';
-    final created = CounselingBooking(
-      sessionId: newSessionId,
-      userId: userId,
-      items: List<BookingSlotItem>.from(items),
-      counselorMessages: Map<String, String>.from(messages),
-      paymentMethod: paymentMethod,
-      status: CounselingSessionStatus.pendingPayment,
-      createdAt: DateTime.now(),
+    final clientNote = row['client_notes']?.toString().trim() ?? '';
+    final status = CounselingSessionStatus.fromDbValue(
+      row['status']?.toString(),
     );
 
-    _bookings.insert(0, created);
-    clearCart();
-    return created;
+    final booking = CounselingBooking(
+      sessionId: sessionId,
+      userId: clientId,
+      items: [slotItem],
+      counselorMessages: clientNote.isNotEmpty
+          ? {counselor.id: clientNote}
+          : const {},
+      paymentMethod: paymentMethod,
+      status: status,
+      meetLink: row['meet_link']?.toString().trim() ?? '',
+      notes: notes,
+      userRating: (row['user_rating'] as num?)?.toInt(),
+      userReview: row['user_review']?.toString(),
+      createdAt:
+          DateTime.tryParse(row['created_at']?.toString() ?? '')?.toLocal() ??
+          DateTime.now(),
+      transactionId: trxId,
+      discountAmount: discountAmount,
+      totalPayment: totalPayment,
+      paymentExpiresAt: paymentExpiresAt,
+    );
+
+    return (booking: booking, transactionId: trxId);
+  }
+
+  // ===========================================================================
+  // SESI KONSELING (CLIENT & COUNSELOR)
+  // ===========================================================================
+
+  @override
+  Future<List<CounselingBooking>> getUserBookings(String userId) async {
+    final targetUserId = userId.trim().isNotEmpty
+        ? userId.trim()
+        : (_client.auth.currentUser?.id ?? '');
+    if (targetUserId.isEmpty) return [];
+
+    // Batalkan otomatis sesi pending yang melewati batas waktu 15 menit
+    await _paymentService.expireOverduePendingTransactions();
+
+    final rows = await _client
+        .from('counseling_sessions')
+        .select(_sessionSelectQuery)
+        .eq('client_user_data_id', targetUserId)
+        .order('created_at', ascending: false);
+
+    final rawList = (rows as List<dynamic>)
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    final verifMap = await _fetchCounselorVerificationMap(
+      rawList.map((r) => r['counselor_user_data_id']?.toString() ?? ''),
+    );
+
+    final result = <CounselingBooking>[];
+    final pendingByTrx = <String, List<CounselingBooking>>{};
+
+    for (final raw in rawList) {
+      final parsed = _parseSessionRow(raw, verifByCounselorId: verifMap);
+      final b = parsed.booking;
+      final trxId = parsed.transactionId;
+
+      if (b.status == CounselingSessionStatus.pendingPayment &&
+          trxId != null &&
+          trxId.isNotEmpty) {
+        pendingByTrx.putIfAbsent(trxId, () => []).add(b);
+      } else {
+        result.add(b);
+      }
+    }
+
+    // Gabungkan sesi pending_payment yang berasal dari 1 transaksi yang sama
+    for (final group in pendingByTrx.values) {
+      if (group.length == 1) {
+        result.add(group.first);
+      } else {
+        final first = group.first;
+        final mergedItems = group.expand((b) => b.items).toList()
+          ..sort((a, b) => a.startAt.compareTo(b.startAt));
+        final mergedMessages = <String, String>{};
+        for (final b in group) {
+          mergedMessages.addAll(b.counselorMessages);
+        }
+        result.add(
+          first.copyWith(items: mergedItems, counselorMessages: mergedMessages),
+        );
+      }
+    }
+
+    result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return result;
   }
 
   @override
-  Future<void> confirmPayment(String sessionId) async {
-    await Future.delayed(const Duration(milliseconds: 500));
-    final idx = _bookings.indexWhere((b) => b.sessionId == sessionId);
-    if (idx == -1) return;
+  Future<CounselingBooking?> getBookingBySessionId(String sessionId) async {
+    if (sessionId.trim().isEmpty) return null;
 
-    final pendingOrder = _bookings[idx];
-    _bookings.removeAt(idx);
+    await _paymentService.expireOverduePendingTransactions();
 
-    for (int i = 0; i < pendingOrder.items.length; i++) {
-      final slot = pendingOrder.items[i];
-      final individualId = pendingOrder.items.length == 1
-          ? pendingOrder.sessionId
-          : '${pendingOrder.sessionId}-${i + 1}';
+    final row = await _client
+        .from('counseling_sessions')
+        .select(_sessionSelectQuery)
+        .eq('id', sessionId)
+        .maybeSingle();
 
-      _bookings.insert(
-        0,
-        CounselingBooking(
-          sessionId: individualId,
-          userId: pendingOrder.userId,
-          items: [slot],
-          counselorMessages: pendingOrder.counselorMessages,
-          paymentMethod: pendingOrder.paymentMethod,
-          status: CounselingSessionStatus.scheduled,
-          meetLink: '',
-          createdAt: DateTime.now(),
-        ),
-      );
+    if (row == null) return null;
+
+    final verifMap = await _fetchCounselorVerificationMap([
+      row['counselor_user_data_id']?.toString() ?? '',
+    ]);
+    final parsed = _parseSessionRow(row, verifByCounselorId: verifMap);
+    final booking = parsed.booking;
+    final trxId = parsed.transactionId;
+
+    // Jika pending_payment multi-sesi, muat semua sesi saudara dalam transaksi yang sama
+    if (booking.status == CounselingSessionStatus.pendingPayment &&
+        trxId != null &&
+        trxId.isNotEmpty) {
+      final detailRows = await _client
+          .from('transaction_details')
+          .select('counseling_session_id')
+          .eq('transaction_id', trxId);
+
+      final siblingIds = (detailRows as List<dynamic>)
+          .map((d) => d['counseling_session_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toList();
+
+      if (siblingIds.length > 1) {
+        final siblingRows = await _client
+            .from('counseling_sessions')
+            .select(_sessionSelectQuery)
+            .inFilter('id', siblingIds);
+
+        final siblingRawList = (siblingRows as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .toList();
+        final siblingVerifMap = await _fetchCounselorVerificationMap(
+          siblingRawList.map(
+            (r) => r['counselor_user_data_id']?.toString() ?? '',
+          ),
+        );
+
+        final siblings = siblingRawList
+            .map(
+              (r) => _parseSessionRow(
+                r,
+                verifByCounselorId: siblingVerifMap,
+              ).booking,
+            )
+            .toList();
+
+        if (siblings.isNotEmpty) {
+          final mergedItems = siblings.expand((b) => b.items).toList()
+            ..sort((a, b) => a.startAt.compareTo(b.startAt));
+          final mergedMessages = <String, String>{};
+          for (final b in siblings) {
+            mergedMessages.addAll(b.counselorMessages);
+          }
+          return booking.copyWith(
+            items: mergedItems,
+            counselorMessages: mergedMessages,
+          );
+        }
+      }
     }
+
+    return booking;
+  }
+
+  @override
+  Future<CounselingBooking> cancelBooking(String sessionId) async {
+    final currentRow = await _client
+        .from('counseling_sessions')
+        .select('id, status, counseling_schedule_id')
+        .eq('id', sessionId)
+        .single();
+
+    final currentStatus = currentRow['status']?.toString().toLowerCase() ?? '';
+
+    // Jika masih pending_payment, batalkan lewat PaymentService (Midtrans /cancel + DB + voucher)
+    if (currentStatus == 'pending_payment') {
+      final detailRow = await _client
+          .from('transaction_details')
+          .select('transaction_id')
+          .eq('counseling_session_id', sessionId)
+          .maybeSingle();
+
+      final trxId = detailRow?['transaction_id']?.toString().trim() ?? '';
+      if (trxId.isNotEmpty) {
+        await _paymentService.cancelPendingTransaction(trxId);
+        final refreshed = await getBookingBySessionId(sessionId);
+        if (refreshed != null) return refreshed;
+      }
+    }
+
+    // Pembatalan sesi terjadwal (atau fallback bila tanpa transaksi)
+    final updated = await _client
+        .from('counseling_sessions')
+        .update({'status': 'cancelled'})
+        .eq('id', sessionId)
+        .select('counseling_schedule_id')
+        .maybeSingle();
+
+    final scheduleId = updated?['counseling_schedule_id']?.toString();
+    if (scheduleId != null && scheduleId.isNotEmpty) {
+      await _client
+          .from('counseling_schedules')
+          .update({'status': 'available'})
+          .eq('id', scheduleId);
+    }
+
+    final refreshed = await getBookingBySessionId(sessionId);
+    if (refreshed != null) return refreshed;
+
+    throw Exception('Gagal memperbarui status sesi.');
   }
 
   @override
@@ -451,63 +524,60 @@ class MockCounselingService implements CounselingService {
     required int rating,
     required String reviewText,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-    final idx = _bookings.indexWhere((b) => b.sessionId == sessionId);
-    final updated = _bookings[idx].copyWith(
-      userRating: rating,
-      userReview: reviewText.trim(),
-    );
-    _bookings[idx] = updated;
-    return updated;
-  }
+    await _client
+        .from('counseling_sessions')
+        .update({'user_rating': rating, 'user_review': reviewText.trim()})
+        .eq('id', sessionId);
 
-  @override
-  Future<CounselingBooking> cancelBooking(String sessionId) async {
-    await Future.delayed(const Duration(milliseconds: 350));
-    final idx = _bookings.indexWhere((b) => b.sessionId == sessionId);
-    final updated = _bookings[idx].copyWith(
-      status: CounselingSessionStatus.cancelled,
-    );
-    _bookings[idx] = updated;
-    return updated;
+    final refreshed = await getBookingBySessionId(sessionId);
+    if (refreshed != null) return refreshed;
+
+    throw Exception('Gagal memuat ulang detail ulasan.');
   }
 
   @override
   Future<List<CounselingBooking>> getCounselorBookings(
     String counselorId,
   ) async {
-    await Future.delayed(const Duration(milliseconds: 200));
-    _autoCompleteExpiredSessions();
-    return _bookings
-        .where((b) => b.items.any((item) => item.counselor.id == counselorId))
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-  }
+    final targetId = counselorId.trim().isNotEmpty
+        ? counselorId.trim()
+        : (_client.auth.currentUser?.id ?? '');
+    if (targetId.isEmpty) return [];
 
-  @override
-  Future<CounselingBooking?> getBookingBySessionId(String sessionId) async {
-    await Future.delayed(const Duration(milliseconds: 100));
-    _autoCompleteExpiredSessions();
-    return _bookings.where((b) => b.sessionId == sessionId).firstOrNull;
+    await _paymentService.expireOverduePendingTransactions();
+
+    final rows = await _client
+        .from('counseling_sessions')
+        .select(_sessionSelectQuery)
+        .eq('counselor_user_data_id', targetId)
+        .order('created_at', ascending: false);
+
+    final rawList = (rows as List<dynamic>)
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    final verifMap = await _fetchCounselorVerificationMap([targetId]);
+
+    final bookings = rawList
+        .map(
+          (row) => _parseSessionRow(row, verifByCounselorId: verifMap).booking,
+        )
+        .toList();
+
+    bookings.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return bookings;
   }
 
   @override
   Future<CounselingBooking> completeSession(String sessionId) async {
-    await Future.delayed(const Duration(milliseconds: 350));
-    final idx = _bookings.indexWhere((b) => b.sessionId == sessionId);
-    final updated = _bookings[idx].copyWith(
-      status: CounselingSessionStatus.completed,
-    );
-    _bookings[idx] = updated;
+    await _client
+        .from('counseling_sessions')
+        .update({'status': 'completed'})
+        .eq('id', sessionId);
 
-    for (int i = 0; i < _schedules.length; i++) {
-      if (_schedules[i].bookingSessionId == sessionId) {
-        _schedules[i] = _schedules[i].copyWith(
-          status: CounselingScheduleStatus.completed,
-        );
-      }
-    }
-    return updated;
+    final refreshed = await getBookingBySessionId(sessionId);
+    if (refreshed != null) return refreshed;
+
+    throw Exception('Gagal memuat ulang status sesi.');
   }
 
   @override
@@ -515,17 +585,20 @@ class MockCounselingService implements CounselingService {
     required String sessionId,
     required String content,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final idx = _bookings.indexWhere((b) => b.sessionId == sessionId);
-    final newNote = CounselorNote(
-      id: 'n-${DateTime.now().millisecondsSinceEpoch}',
-      date: DateTime.now(),
-      content: content.trim(),
-    );
-    final updatedNotes = [..._bookings[idx].notes, newNote];
-    final updated = _bookings[idx].copyWith(notes: updatedNotes);
-    _bookings[idx] = updated;
-    return updated;
+    final trimmed = content.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Catatan tidak boleh kosong.');
+    }
+
+    await _client.from('counseling_notes').insert({
+      'counseling_session_id': sessionId,
+      'content': trimmed,
+    });
+
+    final refreshed = await getBookingBySessionId(sessionId);
+    if (refreshed != null) return refreshed;
+
+    throw Exception('Gagal memuat ulang catatan konselor.');
   }
 
   @override
@@ -533,69 +606,98 @@ class MockCounselingService implements CounselingService {
     required String sessionId,
     required String meetLink,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 250));
-    final idx = _bookings.indexWhere((b) => b.sessionId == sessionId);
-    final updated = _bookings[idx].copyWith(meetLink: meetLink.trim());
-    _bookings[idx] = updated;
-    return updated;
+    final trimmed = meetLink.trim();
+    await _client
+        .from('counseling_sessions')
+        .update({'meet_link': trimmed.isEmpty ? null : trimmed})
+        .eq('id', sessionId);
+
+    final refreshed = await getBookingBySessionId(sessionId);
+    if (refreshed != null) return refreshed;
+
+    throw Exception('Gagal memperbarui tautan meeting.');
+  }
+
+  // ===========================================================================
+  // POV COUNSELOR: GRUP JADWAL, PRESET TERSIMPAN & SLOT INDIVIDUAL
+  // ===========================================================================
+
+  Future<void> _unsetDuplicateSavedPresets({
+    required String counselorId,
+    required String title,
+    required String excludeTemplateId,
+  }) async {
+    final normalized = title.trim().toLowerCase();
+    if (normalized.isEmpty) return;
+
+    final savedPresets = await getSavedScheduleTemplates(counselorId);
+    for (final existing in savedPresets) {
+      if (existing.id == excludeTemplateId) continue;
+      if (existing.title.trim().toLowerCase() == normalized) {
+        final updatedJson = existing.copyWith(isSaved: false).toSlotsJson();
+        await _client
+            .from('schedule_templates')
+            .update({'slots_json': updatedJson})
+            .eq('id', existing.id);
+      }
+    }
   }
 
   @override
-  Future<UserProfile> updateCounselorSchedule({
-    required String counselorId,
-    required Map<String, List<String>> scheduleByDate,
-  }) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    final user = MockProfileService.getUserByIdSync(counselorId)!;
-    final detail = user.counselorDetail!;
-    final cloned = {
-      for (final entry in scheduleByDate.entries)
-        entry.key: List<String>.from(entry.value),
-    };
-    return MockProfileService.saveUserSync(
-      user.copyWith(counselorDetail: detail.copyWith(scheduleByDate: cloned)),
+  Future<void> removeSavedPreset(String templateId) async {
+    final existing = await getTemplateById(templateId);
+    if (existing == null) return;
+
+    final updatedJson = existing.copyWith(isSaved: false).toSlotsJson();
+    await _client
+        .from('schedule_templates')
+        .update({'slots_json': updatedJson})
+        .eq('id', existing.id);
+  }
+
+  CounselingSchedule _mapScheduleRow(
+    Map<String, dynamic> row, {
+    Map<String, ({String sessionId, String status})>? sessionByScheduleId,
+  }) {
+    final id = row['id']?.toString() ?? '';
+    final dateStr = row['schedule_date']?.toString() ?? '';
+    final startAt = _combineDateAndSqlTime(
+      dateStr,
+      row['start_time']?.toString() ?? '09:00:00',
+    );
+    final endAt = _combineDateAndSqlTime(
+      dateStr,
+      row['end_time']?.toString() ?? '10:00:00',
+    );
+    final rawStatus = row['status']?.toString().toLowerCase() ?? 'available';
+    final linkedSession = sessionByScheduleId?[id];
+
+    final CounselingScheduleStatus status;
+    if (linkedSession?.status == 'completed' || DateTime.now().isAfter(endAt)) {
+      status = CounselingScheduleStatus.completed;
+    } else if (rawStatus == 'booked' || rawStatus == 'reserved') {
+      status = CounselingScheduleStatus.booked;
+    } else {
+      status = CounselingScheduleStatus.available;
+    }
+
+    return CounselingSchedule(
+      id: id,
+      templateId: row['schedule_template_id']?.toString() ?? '',
+      startAt: startAt,
+      endAt: endAt,
+      price: (row['fee'] as num?)?.toInt() ?? 0,
+      status: status,
+      bookingSessionId: linkedSession?.sessionId,
     );
   }
 
-  @override
-  Future<List<CounselorScheduleTemplate>> getSavedScheduleTemplates(
-    String counselorId,
-  ) async {
-    await Future.delayed(const Duration(milliseconds: 150));
-    return _templates
-        .where(
-          (t) =>
-              t.counselorId == counselorId && t.isSaved && t.deletedAt == null,
-        )
-        .toList();
-  }
-
-  @override
-  Future<CounselorScheduleTemplate?> getTemplateById(String templateId) async {
-    return _templates.where((t) => t.id == templateId).firstOrNull;
-  }
-
-  @override
-  Future<List<CounselingSchedule>> getCounselorSchedules(
-    String counselorId,
-  ) async {
-    await Future.delayed(const Duration(milliseconds: 180));
-    _autoCompleteExpiredSessions();
-    return _schedules
-        .where((s) => _ownerCounselorIdOf(s) == counselorId)
-        .toList()
-      ..sort((a, b) => a.startAt.compareTo(b.startAt));
-  }
-
-  @override
-  Future<List<CounselingSchedule>> createSchedulesFromTemplate({
+  List<({DateTime startAt, DateTime endAt, int price})>
+  _buildCandidateSlotsFromTemplate({
     required CounselorScheduleTemplate template,
-    List<DateTime> excludedDates = const [],
-    bool overwriteConflicts = false,
-  }) async {
-    await Future.delayed(const Duration(milliseconds: 300));
-    _autoCompleteExpiredSessions();
-
+    required List<DateTime> excludedDates,
+  }) {
+    final now = DateTime.now();
     final startDay = DateTime(
       template.startDate.year,
       template.startDate.month,
@@ -618,8 +720,7 @@ class MockCounselingService implements CounselingService {
     }
 
     final excludedKeys = excludedDates.map(CounselorDetail.dateKey).toSet();
-    final candidates = <CounselingSchedule>[];
-    int seq = 0;
+    final candidates = <({DateTime startAt, DateTime endAt, int price})>[];
 
     for (
       DateTime d = startDay;
@@ -643,45 +744,240 @@ class MockCounselingService implements CounselingService {
           final slotEnd = slotStart.add(
             Duration(minutes: template.durationMinutes),
           );
-          candidates.add(
-            CounselingSchedule(
-              id: 'sch-${DateTime.now().millisecondsSinceEpoch}-${seq++}',
-              templateId: template.id,
+          if (slotStart.isAfter(now)) {
+            candidates.add((
               startAt: slotStart,
               endAt: slotEnd,
               price: template.defaultPrice,
-              status: CounselingScheduleStatus.available,
-            ),
-          );
+            ));
+          }
           cursor += template.durationMinutes;
         }
       }
     }
+    return candidates;
+  }
 
+  Future<List<CounselingSchedule>> _insertSchedulesBatch({
+    required String templateId,
+    required String counselorId,
+    required List<({DateTime startAt, DateTime endAt, int price})> slots,
+  }) async {
+    if (slots.isEmpty) return [];
+
+    final payload = [
+      for (final slot in slots)
+        {
+          'schedule_template_id': templateId,
+          'user_data_id': counselorId,
+          'schedule_date': CounselorDetail.dateKey(slot.startAt),
+          'start_time': _formatSqlTime(slot.startAt),
+          'end_time': _formatSqlTime(slot.endAt),
+          'fee': slot.price,
+          'status': 'available',
+        },
+    ];
+
+    final inserted = await _client.rpc(
+      'insert_counseling_schedules_batch',
+      params: {'p_rows': payload},
+    );
+
+    return (inserted as List<dynamic>)
+        .whereType<Map<String, dynamic>>()
+        .map((row) => _mapScheduleRow(row))
+        .toList();
+  }
+
+  Future<String> _ensureTemplateRecord(
+    CounselorScheduleTemplate template,
+    String counselorId,
+  ) async {
+    String resolvedId;
+    final existingId = template.id.trim();
+
+    if (existingId.isNotEmpty && !existingId.startsWith('tpl-')) {
+      final found = await _client
+          .from('schedule_templates')
+          .select('id')
+          .eq('id', existingId)
+          .maybeSingle();
+      if (found != null) {
+        await _client
+            .from('schedule_templates')
+            .update({
+              'name': template.title.trim(),
+              'slots_json': template.toSlotsJson(),
+            })
+            .eq('id', existingId);
+        resolvedId = existingId;
+      } else {
+        final created = await _client
+            .from('schedule_templates')
+            .insert({
+              'user_data_id': counselorId,
+              'name': template.title.trim(),
+              'slots_json': template.toSlotsJson(),
+            })
+            .select('id')
+            .single();
+        resolvedId = created['id'].toString();
+      }
+    } else {
+      final created = await _client
+          .from('schedule_templates')
+          .insert({
+            'user_data_id': counselorId,
+            'name': template.title.trim(),
+            'slots_json': template.toSlotsJson(),
+          })
+          .select('id')
+          .single();
+      resolvedId = created['id'].toString();
+    }
+
+    if (template.isSaved) {
+      await _unsetDuplicateSavedPresets(
+        counselorId: counselorId,
+        title: template.title,
+        excludeTemplateId: resolvedId,
+      );
+    }
+
+    return resolvedId;
+  }
+
+  @override
+  Future<List<CounselorScheduleTemplate>> getAllScheduleTemplates(
+    String counselorId,
+  ) async {
+    final targetId = counselorId.trim().isNotEmpty
+        ? counselorId.trim()
+        : (_client.auth.currentUser?.id ?? '');
+    if (targetId.isEmpty) return [];
+
+    final rows = await _client
+        .from('schedule_templates')
+        .select('*')
+        .eq('user_data_id', targetId)
+        .isFilter('deleted_at', null)
+        .order('created_at', ascending: false);
+
+    return (rows as List<dynamic>)
+        .whereType<Map<String, dynamic>>()
+        .map(CounselorScheduleTemplate.fromDbRow)
+        .toList();
+  }
+
+  @override
+  Future<List<CounselorScheduleTemplate>> getSavedScheduleTemplates(
+    String counselorId,
+  ) async {
+    final all = await getAllScheduleTemplates(counselorId);
+    return all.where((t) => t.isSaved).toList();
+  }
+
+  @override
+  Future<CounselorScheduleTemplate?> getTemplateById(String templateId) async {
+    if (templateId.trim().isEmpty) return null;
+
+    final row = await _client
+        .from('schedule_templates')
+        .select('*')
+        .eq('id', templateId.trim())
+        .maybeSingle();
+
+    if (row == null) return null;
+    return CounselorScheduleTemplate.fromDbRow(row);
+  }
+
+  @override
+  Future<List<CounselingSchedule>> getCounselorSchedules(
+    String counselorId,
+  ) async {
+    final targetId = counselorId.trim().isNotEmpty
+        ? counselorId.trim()
+        : (_client.auth.currentUser?.id ?? '');
+    if (targetId.isEmpty) return [];
+
+    await _paymentService.expireOverduePendingTransactions();
+
+    final (scheduleRows, sessionRows) = await (
+      _client
+          .from('counseling_schedules')
+          .select(
+            'id, schedule_template_id, user_data_id, schedule_date, start_time, end_time, fee, status',
+          )
+          .eq('user_data_id', targetId)
+          .inFilter('status', const ['available', 'reserved', 'booked'])
+          .isFilter('deleted_at', null)
+          .order('schedule_date', ascending: true)
+          .order('start_time', ascending: true),
+      _client
+          .from('counseling_sessions')
+          .select('id, counseling_schedule_id, status')
+          .eq('counselor_user_data_id', targetId)
+          .neq('status', 'cancelled'),
+    ).wait;
+
+    final sessionByScheduleId = <String, ({String sessionId, String status})>{};
+    for (final raw in (sessionRows as List<dynamic>)) {
+      if (raw is! Map<String, dynamic>) continue;
+      final sid = raw['counseling_schedule_id']?.toString() ?? '';
+      if (sid.isNotEmpty) {
+        sessionByScheduleId[sid] = (
+          sessionId: raw['id']?.toString() ?? '',
+          status: raw['status']?.toString().toLowerCase() ?? '',
+        );
+      }
+    }
+
+    return (scheduleRows as List<dynamic>)
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (row) =>
+              _mapScheduleRow(row, sessionByScheduleId: sessionByScheduleId),
+        )
+        .toList()
+      ..sort((a, b) => a.startAt.compareTo(b.startAt));
+  }
+
+  @override
+  Future<List<CounselingSchedule>> createSchedulesFromTemplate({
+    required CounselorScheduleTemplate template,
+    List<DateTime> excludedDates = const [],
+    bool overwriteConflicts = false,
+  }) async {
+    final counselorId = template.counselorId.trim().isNotEmpty
+        ? template.counselorId.trim()
+        : (_client.auth.currentUser?.id ?? '');
+    if (counselorId.isEmpty) {
+      throw StateError('Akun konselor tidak valid.');
+    }
+
+    final candidates = _buildCandidateSlotsFromTemplate(
+      template: template,
+      excludedDates: excludedDates,
+    );
     if (candidates.isEmpty) {
       throw StateError(
         'Tidak ada slot yang terbentuk. Periksa rentang jam, durasi sesi, dan tanggal libur.',
       );
     }
 
-    final existingActive = _schedules
-        .where(
-          (s) =>
-              _ownerCounselorIdOf(s) == template.counselorId &&
-              s.status != CounselingScheduleStatus.completed,
-        )
+    final existingAll = await getCounselorSchedules(counselorId);
+    final existingActive = existingAll
+        .where((s) => s.status != CounselingScheduleStatus.completed)
         .toList();
 
     final conflictingExisting = <CounselingSchedule>[];
-    final nonConflictingCandidates = <CounselingSchedule>[];
+    final nonConflictingCandidates =
+        <({DateTime startAt, DateTime endAt, int price})>[];
 
     for (final cand in candidates) {
       final hits = existingActive
-          .where(
-            (existing) => cand.overlapsWith(existing.startAt, existing.endAt),
-          )
+          .where((e) => e.overlapsWith(cand.startAt, cand.endAt))
           .toList();
-
       if (hits.isEmpty) {
         nonConflictingCandidates.add(cand);
       } else {
@@ -694,43 +990,110 @@ class MockCounselingService implements CounselingService {
     }
 
     if (conflictingExisting.isNotEmpty && !overwriteConflicts) {
-      // Tetap simpan slot yang tidak bentrok, lalu beri warning dengan daftar bentrok
+      String? resolvedTemplateId;
+      int savedCount = 0;
       if (nonConflictingCandidates.isNotEmpty) {
-        if (!_templates.any((t) => t.id == template.id)) {
-          _templates.add(template);
-        }
-        _schedules.addAll(nonConflictingCandidates);
-        _syncCounselorScheduleMap(template.counselorId);
+        resolvedTemplateId = await _ensureTemplateRecord(template, counselorId);
+        final saved = await _insertSchedulesBatch(
+          templateId: resolvedTemplateId,
+          counselorId: counselorId,
+          slots: nonConflictingCandidates,
+        );
+        savedCount = saved.length;
       }
       conflictingExisting.sort((a, b) => a.startAt.compareTo(b.startAt));
-      throw ScheduleOverlapException(conflictingExisting);
+      throw ScheduleOverlapException(
+        conflictingExisting,
+        templateId: resolvedTemplateId,
+        savedCount: savedCount,
+      );
     }
+
+    final resolvedTemplateId = await _ensureTemplateRecord(
+      template,
+      counselorId,
+    );
 
     if (overwriteConflicts && conflictingExisting.isNotEmpty) {
       final removableIds = conflictingExisting
           .where((s) => s.status == CounselingScheduleStatus.available)
           .map((s) => s.id)
-          .toSet();
-      _schedules.removeWhere((s) => removableIds.contains(s.id));
+          .toList();
+      if (removableIds.isNotEmpty) {
+        await _client
+            .from('counseling_schedules')
+            .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+            .inFilter('id', removableIds)
+            .eq('status', 'available');
+      }
     }
 
-    // Filter ulang kandidat jika ada slot `booked` yang tidak boleh ditimpa
+    final bookedExisting = existingActive
+        .where((e) => e.status == CounselingScheduleStatus.booked)
+        .toList();
+    final sameTemplateExisting = overwriteConflicts
+        ? existingActive
+              .where(
+                (e) =>
+                    e.templateId == resolvedTemplateId &&
+                    e.status == CounselingScheduleStatus.available &&
+                    !conflictingExisting.any((c) => c.id == e.id),
+              )
+              .toList()
+        : const <CounselingSchedule>[];
+
     final finalToInsert = candidates.where((cand) {
-      final hitsBooked = _schedules.any(
-        (existing) =>
-            _ownerCounselorIdOf(existing) == template.counselorId &&
-            existing.status == CounselingScheduleStatus.booked &&
-            cand.overlapsWith(existing.startAt, existing.endAt),
+      final hitsBooked = bookedExisting.any(
+        (b) => b.overlapsWith(cand.startAt, cand.endAt),
       );
-      return !hitsBooked;
+      final alreadySavedSameTpl = sameTemplateExisting.any(
+        (s) => s.overlapsWith(cand.startAt, cand.endAt),
+      );
+      return !hitsBooked && !alreadySavedSameTpl;
     }).toList();
 
-    if (!_templates.any((t) => t.id == template.id)) {
-      _templates.add(template);
+    return _insertSchedulesBatch(
+      templateId: resolvedTemplateId,
+      counselorId: counselorId,
+      slots: finalToInsert,
+    );
+  }
+
+  @override
+  Future<List<CounselingSchedule>> updateScheduleGroup({
+    required CounselorScheduleTemplate template,
+    List<DateTime> excludedDates = const [],
+    bool overwriteConflicts = false,
+  }) async {
+    final counselorId = template.counselorId.trim().isNotEmpty
+        ? template.counselorId.trim()
+        : (_client.auth.currentUser?.id ?? '');
+    if (counselorId.isEmpty || template.id.trim().isEmpty) {
+      throw StateError('Grup jadwal tidak valid.');
     }
-    _schedules.addAll(finalToInsert);
-    _syncCounselorScheduleMap(template.counselorId);
-    return finalToInsert;
+
+    await _client
+        .from('schedule_templates')
+        .update({
+          'name': template.title.trim(),
+          'slots_json': template.toSlotsJson(),
+        })
+        .eq('id', template.id);
+
+    final todayStr = CounselorDetail.dateKey(DateTime.now());
+    await _client
+        .from('counseling_schedules')
+        .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('schedule_template_id', template.id)
+        .eq('status', 'available')
+        .gte('schedule_date', todayStr)
+        .isFilter('deleted_at', null);
+
+    return createSchedulesFromTemplate(
+      template: template,
+      excludedDates: excludedDates,
+      overwriteConflicts: overwriteConflicts,
+    );
   }
 
   @override
@@ -740,12 +1103,20 @@ class MockCounselingService implements CounselingService {
     DateTime? endAt,
     int? price,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 220));
-    final idx = _schedules.indexWhere((s) => s.id == scheduleId);
-    if (idx == -1) throw StateError('Jadwal tidak ditemukan.');
+    final currentRow = await _client
+        .from('counseling_schedules')
+        .select('*')
+        .eq('id', scheduleId)
+        .isFilter('deleted_at', null)
+        .maybeSingle();
 
-    final current = _schedules[idx];
-    if (current.status != CounselingScheduleStatus.available) {
+    if (currentRow == null) {
+      throw StateError('Jadwal tidak ditemukan.');
+    }
+
+    final current = _mapScheduleRow(currentRow);
+    final rawStatus = currentRow['status']?.toString().toLowerCase() ?? '';
+    if (rawStatus != 'available') {
       throw StateError(
         'Jadwal yang sudah dipesan atau selesai tidak dapat diubah.',
       );
@@ -753,63 +1124,78 @@ class MockCounselingService implements CounselingService {
 
     final nextStart = startAt ?? current.startAt;
     final nextEnd = endAt ?? current.endAt;
-    final counselorId = _ownerCounselorIdOf(current);
+    final counselorId = currentRow['user_data_id']?.toString() ?? '';
 
-    if (counselorId != null) {
-      final conflicts = _schedules
-          .where(
-            (s) =>
-                s.id != current.id &&
-                _ownerCounselorIdOf(s) == counselorId &&
-                s.status != CounselingScheduleStatus.completed &&
-                s.overlapsWith(nextStart, nextEnd),
-          )
+    if (counselorId.isNotEmpty) {
+      final sameDayRows = await _client
+          .from('counseling_schedules')
+          .select('*')
+          .eq('user_data_id', counselorId)
+          .eq('schedule_date', CounselorDetail.dateKey(nextStart))
+          .inFilter('status', const ['available', 'reserved', 'booked'])
+          .isFilter('deleted_at', null)
+          .neq('id', scheduleId);
+
+      final conflicts = (sameDayRows as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .map((r) => _mapScheduleRow(r))
+          .where((s) => s.overlapsWith(nextStart, nextEnd))
           .toList();
+
       if (conflicts.isNotEmpty) {
         throw ScheduleOverlapException(conflicts);
       }
     }
 
-    final updated = current.copyWith(
-      startAt: nextStart,
-      endAt: nextEnd,
-      price: price ?? current.price,
-    );
-    _schedules[idx] = updated;
-    if (counselorId != null) _syncCounselorScheduleMap(counselorId);
-    return updated;
+    final updatedRow = await _client
+        .from('counseling_schedules')
+        .update({
+          'schedule_date': CounselorDetail.dateKey(nextStart),
+          'start_time': _formatSqlTime(nextStart),
+          'end_time': _formatSqlTime(nextEnd),
+          'fee': price ?? current.price,
+        })
+        .eq('id', scheduleId)
+        .select('*')
+        .single();
+
+    return _mapScheduleRow(updatedRow);
   }
 
   @override
   Future<void> deleteIndividualSchedule(String scheduleId) async {
-    await Future.delayed(const Duration(milliseconds: 180));
-    final idx = _schedules.indexWhere((s) => s.id == scheduleId);
-    if (idx == -1) return;
+    final row = await _client
+        .from('counseling_schedules')
+        .select('status')
+        .eq('id', scheduleId)
+        .maybeSingle();
+    if (row == null) return;
 
-    final target = _schedules[idx];
-    if (target.status != CounselingScheduleStatus.available) {
+    final status = row['status']?.toString().toLowerCase() ?? '';
+    if (status != 'available') {
       throw StateError('Sesi yang sudah dipesan klien tidak dapat dihapus.');
     }
 
-    final counselorId = _ownerCounselorIdOf(target);
-    _schedules.removeAt(idx);
-    if (counselorId != null) _syncCounselorScheduleMap(counselorId);
+    await _client
+        .from('counseling_schedules')
+        .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('id', scheduleId)
+        .eq('status', 'available');
   }
 
   @override
   Future<void> deleteScheduleTemplate(String templateId) async {
-    await Future.delayed(const Duration(milliseconds: 220));
-    final idx = _templates.indexWhere((t) => t.id == templateId);
-    if (idx == -1) return;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await _client
+        .from('counseling_schedules')
+        .update({'deleted_at': nowIso})
+        .eq('schedule_template_id', templateId)
+        .eq('status', 'available')
+        .isFilter('deleted_at', null);
 
-    final counselorId = _templates[idx].counselorId;
-
-    _templates[idx] = _templates[idx].copyWith(deletedAt: DateTime.now());
-    _schedules.removeWhere(
-      (s) =>
-          s.templateId == templateId &&
-          s.status == CounselingScheduleStatus.available,
-    );
-    _syncCounselorScheduleMap(counselorId);
+    await _client
+        .from('schedule_templates')
+        .update({'deleted_at': nowIso})
+        .eq('id', templateId);
   }
 }

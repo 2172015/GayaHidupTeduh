@@ -3,84 +3,76 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
+import '../../core/l10n/locale_controller.dart';
 import '../../core/theme/app_colors.dart';
 
-/// Kategori pemberitahuan yang diterima pengguna di dalam aplikasi.
 enum NotificationCategory {
-  /// Pesan atau balasan baru dari konselor di Mailbox.
   mail(
     label: 'Pesan Konselor',
+    labelKey: 'notif_kat_mail',
     icon: Icons.mark_email_unread_rounded,
     accentColor: AppColors.forestGreen,
     badgeBackground: Color(0xFFDCEAD1),
   ),
-
-  /// Pengingat jadwal sesi konseling yang akan datang.
   counseling(
     label: 'Jadwal Konseling',
+    labelKey: 'notif_kat_konseling',
     icon: Icons.event_available_rounded,
     accentColor: AppColors.forestGreen,
     badgeBackground: Color(0xFFE9D8A6),
   ),
-
-  /// Pencapaian atau pengingat harian Pohon Kehidupan (Mood Tracker).
   streak(
     label: 'Pohon Kehidupan',
+    labelKey: 'notif_kat_streak',
     icon: Icons.local_fire_department_rounded,
     accentColor: AppColors.lightForestGreen,
     badgeBackground: Color(0xFFDCEAD1),
   ),
-
-  /// Pemberitahuan voucher potongan konseling baru.
   voucher(
     label: 'Voucher Baru',
+    labelKey: 'notif_kat_voucher',
     icon: Icons.confirmation_number_rounded,
     accentColor: Color(0xFF9C7A3C),
     badgeBackground: Color(0xFFE9D8A6),
   );
 
-  /// Nama kategori yang tampil pada chip filter dan label.
   final String label;
-
-  /// Ikon perwakilan kategori notifikasi.
+  final String labelKey;
   final IconData icon;
-
-  /// Warna utama ikon dan teks kategori.
   final Color accentColor;
-
-  /// Warna latar lembut untuk wadah ikon kategori.
   final Color badgeBackground;
 
   const NotificationCategory({
     required this.label,
+    required this.labelKey,
     required this.icon,
     required this.accentColor,
     required this.badgeBackground,
   });
+
+  String localizedLabel(BuildContext context) => context.tr(labelKey);
+
+  static NotificationCategory fromDbType(String? rawType) {
+    return switch (rawType?.trim().toLowerCase()) {
+      'mail_message' || 'mail' || 'chat' => NotificationCategory.mail,
+      'voucher' || 'promo' || 'reward' => NotificationCategory.voucher,
+      'achievement' ||
+      'streak' ||
+      'mood' ||
+      'diary' => NotificationCategory.streak,
+      _ => NotificationCategory.counseling,
+    };
+  }
 }
 
-/// Representasi satu item pemberitahuan untuk ditampilkan pada banner beranda
-/// maupun halaman daftar notifikasi lengkap.
 class AppNotification {
-  /// ID unik notifikasi.
   final String id;
-
-  /// Kategori notifikasi ([NotificationCategory]).
   final NotificationCategory category;
-
-  /// Judul singkat pemberitahuan.
   final String title;
-
-  /// Ringkasan isi pemberitahuan.
   final String message;
-
-  /// Waktu pemberitahuan dibuat.
   final DateTime createdAt;
-
-  /// Status apakah notifikasi sudah dibaca oleh pengguna.
   final bool isRead;
-
-  /// ID referensi opsional (misalnya ID thread mail atau ID voucher) untuk navigasi langsung.
   final String? referenceId;
 
   const AppNotification({
@@ -93,24 +85,41 @@ class AppNotification {
     this.referenceId,
   });
 
-  /// Format waktu ringkas untuk ditampilkan pada kartu notifikasi.
+  factory AppNotification.fromSupabase(Map<String, dynamic> json) {
+    final parsedDate =
+        DateTime.tryParse(json['created_at']?.toString() ?? '')?.toLocal() ??
+        DateTime.now();
+
+    return AppNotification(
+      id: json['id']?.toString() ?? '',
+      category: NotificationCategory.fromDbType(json['type']?.toString()),
+      title: json['title']?.toString() ?? '',
+      message: json['body']?.toString() ?? '',
+      createdAt: parsedDate,
+      isRead: json['is_read'] as bool? ?? false,
+      referenceId: json['reference_id']?.toString(),
+    );
+  }
+
+  /// Format waktu ringkas dwibahasa (jam jika hari ini, tanggal & bulan singkat jika hari lain).
   String get formattedTime {
+    final local = createdAt.toLocal();
     final now = DateTime.now();
     final isToday =
-        createdAt.year == now.year &&
-        createdAt.month == now.month &&
-        createdAt.day == now.day;
+        local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day;
 
     if (isToday) {
-      final hour12 = createdAt.hour == 0
+      final hour12 = local.hour == 0
           ? 12
-          : (createdAt.hour > 12 ? createdAt.hour - 12 : createdAt.hour);
-      final minute = createdAt.minute.toString().padLeft(2, '0');
-      final period = createdAt.hour >= 12 ? 'PM' : 'AM';
+          : (local.hour > 12 ? local.hour - 12 : local.hour);
+      final minute = local.minute.toString().padLeft(2, '0');
+      final period = local.hour >= 12 ? 'PM' : 'AM';
       return '${hour12.toString().padLeft(2, '0')}:$minute $period';
     }
 
-    const months = [
+    const monthsId = [
       'Jan',
       'Feb',
       'Mar',
@@ -124,10 +133,24 @@ class AppNotification {
       'Nov',
       'Des',
     ];
-    return '${createdAt.day} ${months[createdAt.month - 1]}';
+    const monthsEn = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final months = LocaleController.instance.isEnglish ? monthsEn : monthsId;
+    return '${local.day} ${months[local.month - 1]}';
   }
 
-  /// Mengembalikan salinan [AppNotification] dengan pembaruan properti tertentu.
   AppNotification copyWith({bool? isRead}) {
     return AppNotification(
       id: id,

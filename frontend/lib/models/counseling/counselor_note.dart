@@ -1,3 +1,5 @@
+import '../../core/l10n/app_date_formatter.dart';
+
 class CounselorNote {
   final String id;
   final DateTime date;
@@ -9,21 +11,5 @@ class CounselorNote {
     required this.content,
   });
 
-  String get formattedDate {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'Mei',
-      'Jun',
-      'Jul',
-      'Agu',
-      'Sep',
-      'Okt',
-      'Nov',
-      'Des',
-    ];
-    return '${months[date.month - 1]} ${date.day}, ${date.year}';
-  }
+  String get formattedDate => AppDateFormatter.formatShortDate(date);
 }

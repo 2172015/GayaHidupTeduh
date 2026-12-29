@@ -3,13 +3,12 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/mood/mood_record.dart';
 import '../../../../widgets/sections/default_section.dart';
 
-/// Menampilkan rincian nilai skala Likert `1–5` per dimensi emosi menggunakan [DefaultSection].
 class MoodEmotionBreakdownCard extends StatelessWidget {
-  /// Catatan check-in harian yang ditampilkan rinciannya.
   final MoodRecord record;
 
   const MoodEmotionBreakdownCard({super.key, required this.record});
@@ -20,7 +19,10 @@ class MoodEmotionBreakdownCard extends StatelessWidget {
     final orderedDetails = record.orderedDetails;
 
     return DefaultSection(
-      title: 'Detail ${orderedDetails.length} Emosi',
+      title: context.tr(
+        'mood_detail_emosi',
+        params: {'count': orderedDetails.length},
+      ),
       titleStyle: textTheme.titleMedium,
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
       headerSpacing: 14,

@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/counseling/counseling_booking.dart';
@@ -15,9 +16,7 @@ import '../../../widgets/navigation/bottom_navigation_bar.dart';
 import '../../../widgets/sections/default_hero_section.dart';
 import '../../../widgets/sections/default_section.dart';
 
-/// Layar tampilan baca (*cardless*) untuk melihat catatan dari konselor pada satu [CounselingBooking].
 class CounselorNotesScreen extends StatefulWidget {
-  /// Data pemesanan sesi konseling yang memuat daftar catatan.
   final CounselingBooking booking;
 
   const CounselorNotesScreen({super.key, required this.booking});
@@ -82,7 +81,7 @@ class _CounselorNotesScreenState extends State<CounselorNotesScreen> {
       body: Column(
         children: [
           TeduhScrollHeader(
-            title: 'Counselor Notes',
+            title: context.tr('konseling_detail_catatan'),
             scrollProgress: _scrollProgress,
             showBackButton: true,
             initialBackgroundColor: AppColors.forestGreen,
@@ -109,7 +108,7 @@ class _CounselorNotesScreenState extends State<CounselorNotesScreen> {
                               borderColor: AppColors.sageGreen,
                               borderWidth: 2,
                             ),
-                            title: 'Counselor Notes',
+                            title: context.tr('konseling_detail_catatan'),
                             subtitle: '${counselor.fullName} • $profession',
                             metadataItems: [
                               TeduhMetaItem(
@@ -124,7 +123,10 @@ class _CounselorNotesScreenState extends State<CounselorNotesScreen> {
                             statusPills: [
                               Pill(
                                 icon: Icons.notes_rounded,
-                                label: '${notes.length} Catatan Konselor',
+                                label: context.tr(
+                                  'konseling_catatan_jumlah',
+                                  params: {'count': notes.length},
+                                ),
                                 backgroundColor: AppColors.softMint,
                                 foregroundColor: AppColors.forestGreen,
                                 fontWeight: FontWeight.w700,
@@ -145,7 +147,7 @@ class _CounselorNotesScreenState extends State<CounselorNotesScreen> {
                           color: AppColors.warmIvory,
                           padding: EdgeInsets.only(bottom: 24 + bottomInset),
                           child: notes.isEmpty
-                              ? _buildEmptyNotes(textTheme)
+                              ? _buildEmptyNotes(context, textTheme)
                               : Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
@@ -195,7 +197,7 @@ class _CounselorNotesScreenState extends State<CounselorNotesScreen> {
     );
   }
 
-  Widget _buildEmptyNotes(TextTheme textTheme) {
+  Widget _buildEmptyNotes(BuildContext context, TextTheme textTheme) {
     return DefaultSection(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 56),
       child: Center(
@@ -217,13 +219,13 @@ class _CounselorNotesScreenState extends State<CounselorNotesScreen> {
             ),
             const SizedBox(height: 14),
             Text(
-              'Belum ada catatan',
+              context.tr('konseling_catatan_kosong_judul'),
               textAlign: TextAlign.center,
               style: textTheme.titleMedium,
             ),
             const SizedBox(height: 6),
             Text(
-              'Belum ada catatan dari konselor untuk sesi ini.',
+              context.tr('konseling_catatan_kosong_desc'),
               textAlign: TextAlign.center,
               style: textTheme.bodyMedium,
             ),

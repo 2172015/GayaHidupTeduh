@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/counseling/counseling_booking.dart';
 import '../../../widgets/display/pill.dart';
@@ -41,7 +42,10 @@ class CounselorSessionHeader extends DefaultHeroSection {
            ),
            if (showSessionIdBadge)
              Pill(
-               label: 'Session ID: ${booking.sessionId}',
+               label: AppI18n.t(
+                 'mail_session_id',
+                 params: {'id': booking.sessionId},
+               ),
                backgroundColor: AppColors.pureWhite.withValues(alpha: 0.16),
                foregroundColor: AppColors.pureWhite,
              ),

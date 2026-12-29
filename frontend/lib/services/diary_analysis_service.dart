@@ -1,8 +1,11 @@
 /// Layanan analisis ringkasan refleksi diary untuk halaman Beranda.
 library;
 
+import '../core/utils/app_clock.dart';
 import '../core/l10n/app_i18n.dart';
 import '../models/diary/diary.dart';
+import 'ai_summary_service.dart';
+import 'diary_service.dart';
 
 class DiaryAnalysisResult {
   final String headline;
@@ -10,6 +13,8 @@ class DiaryAnalysisResult {
   final String dominantAspectLabel;
   final int monthlyEntryCount;
   final bool hasDiaryToday;
+  final bool isAiGenerated;
+  final bool isAiPending;
 
   const DiaryAnalysisResult({
     required this.headline,
@@ -17,6 +22,8 @@ class DiaryAnalysisResult {
     required this.dominantAspectLabel,
     required this.monthlyEntryCount,
     required this.hasDiaryToday,
+    this.isAiGenerated = false,
+    this.isAiPending = false,
   });
 }
 
@@ -24,7 +31,7 @@ class RuleBasedDiaryAnalysisService {
   const RuleBasedDiaryAnalysisService();
 
   bool _isToday(DateTime date) {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final local = date.toLocal();
     return local.year == now.year &&
         local.month == now.month &&
@@ -73,20 +80,39 @@ class RuleBasedDiaryAnalysisService {
     });
 
     final count = thisMonth.length;
+    final todayFilledCount =
+        todayDiary?.details.where((d) => d.isFilled).length ?? 0;
 
-    // Jika diary hari ini sudah punya ringkasan AI dari database, tampilkan langsung
     if (todayDiary != null &&
-        todayDiary.aiSummary != null &&
-        todayDiary.aiSummary!.trim().isNotEmpty) {
-      return DiaryAnalysisResult(
-        headline: todayDiary.title.isNotEmpty
-            ? todayDiary.title
-            : AppI18n.t('diary_ai_hari_ini_judul'),
-        summary: todayDiary.aiSummary!.trim(),
-        dominantAspectLabel: dominantLabel,
-        monthlyEntryCount: count,
-        hasDiaryToday: true,
-      );
+        todayFilledCount >= DiaryService.minAspectsForAiSummary) {
+      final headlineTitle = todayDiary.title.trim().isNotEmpty
+          ? todayDiary.title.trim()
+          : AppI18n.t('diary_ai_hari_ini_judul');
+
+      if (AiSummaryService.isPending(
+        todayDiary.aiSummary,
+        referenceTime: todayDiary.updatedAt,
+      )) {
+        return DiaryAnalysisResult(
+          headline: headlineTitle,
+          summary: AppI18n.t('ai_summary_pending'),
+          dominantAspectLabel: dominantLabel,
+          monthlyEntryCount: count,
+          hasDiaryToday: true,
+          isAiPending: true,
+        );
+      }
+
+      if (AiSummaryService.hasCompletedSummary(todayDiary.aiSummary)) {
+        return DiaryAnalysisResult(
+          headline: headlineTitle,
+          summary: todayDiary.aiSummary!.trim(),
+          dominantAspectLabel: dominantLabel,
+          monthlyEntryCount: count,
+          hasDiaryToday: true,
+          isAiGenerated: true,
+        );
+      }
     }
 
     final latestTitle = active.first.title;

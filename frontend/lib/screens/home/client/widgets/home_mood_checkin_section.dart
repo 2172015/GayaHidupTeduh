@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/mood/mood_dimension.dart';
+import '../../../../widgets/display/master_asset_image.dart';
 import '../../../../widgets/display/pill.dart';
-import '../../../mood/client/widgets/mood_level_indicator.dart';
-import '../../../mood/client/widgets/mood_score_slider.dart';
+import '../../../mood/client/widgets/mood_score_selector.dart';
 
 /// Bagian atas (zona Forest Green) saat pengguna belum melakukan check-in mood hari ini.
 class HomeMoodCheckInHero extends StatelessWidget {
@@ -138,12 +138,21 @@ class HomeMoodCheckInHero extends StatelessWidget {
                         duration: const Duration(milliseconds: 240),
                         switchInCurve: Curves.easeOutCubic,
                         switchOutCurve: Curves.easeInCubic,
-                        child: Image.asset(
-                          dimension.assetPath,
-                          key: ValueKey(dimension.assetPath),
-                          height: 156,
+                        child: Align(
+                          key: ValueKey(
+                            '${dimension.dimensionId}_${dimension.assetPath}',
+                          ),
                           alignment: Alignment.bottomCenter,
-                          fit: BoxFit.contain,
+                          child: MasterAssetImage(
+                            source: dimension.assetPath,
+                            size: 156,
+                            borderRadius: 0,
+                            fit: BoxFit.contain,
+                            alignment: Alignment.bottomCenter,
+                            fallbackIcon: Icons.mood_outlined,
+                            fallbackBackgroundColor: Colors.transparent,
+                            fallbackIconColor: AppColors.softMint,
+                          ),
                         ),
                       ),
                     ),
@@ -158,7 +167,7 @@ class HomeMoodCheckInHero extends StatelessWidget {
   }
 }
 
-/// Panel kontrol slider + tombol langkah check-in di bagian atas lembar Warm Ivory.
+/// Panel kontrol pemilih skor (segmented bar) + tombol langkah check-in di lembar Warm Ivory.
 class HomeMoodCheckInPanel extends StatelessWidget {
   final List<MoodDimension> dimensions;
   final int currentStepIndex;
@@ -182,7 +191,8 @@ class HomeMoodCheckInPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final currentDimension = dimensions[currentStepIndex];
-    final currentScore = scoresByDimensionId[currentDimension.dimensionId] ?? 3;
+    final int? currentScore = scoresByDimensionId[currentDimension.dimensionId];
+    final hasSelection = currentScore != null;
     final isFirstStep = currentStepIndex == 0;
     final isLastStep = currentStepIndex == dimensions.length - 1;
 
@@ -194,23 +204,19 @@ class HomeMoodCheckInPanel extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              MoodScoreSlider(
+              MoodScoreSelector(
                 value: currentScore,
                 maxScore: currentDimension.maxScore,
-                scaleLabel: currentDimension.labelForScore(currentScore),
+                scaleLabel: currentScore != null
+                    ? currentDimension.labelForScore(currentScore)
+                    : null,
+                emptyPrompt: context.tr('home_mood_pilih_skala'),
                 minLabel: currentDimension.labelForScore(1),
                 maxLabel: currentDimension.labelForScore(
                   currentDimension.maxScore,
                 ),
+                enabled: !isSaving,
                 onChanged: onScoreChanged,
-              ),
-              const SizedBox(height: 20),
-              MoodLevelIndicator(
-                averageScore: MoodDimension.calculateOverallAverage(
-                  dimensions: dimensions,
-                  scoresByDimensionId: scoresByDimensionId,
-                ),
-                maxScore: currentDimension.maxScore,
               ),
               const SizedBox(height: 18),
 
@@ -234,24 +240,40 @@ class HomeMoodCheckInPanel extends StatelessWidget {
                               borderRadius: BorderRadius.circular(18),
                             ),
                           ),
-                          child: Text(context.tr('home_mood_sebelumnya')),
+                          child: Text(
+                            context.tr('home_mood_sebelumnya'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                   ],
                   Expanded(
-                    flex: isFirstStep ? 1 : 2,
                     child: SizedBox(
                       height: 46,
                       child: ElevatedButton(
-                        onPressed: isSaving ? null : onNextOrSave,
+                        onPressed: (isSaving || !hasSelection)
+                            ? null
+                            : onNextOrSave,
+                        style: ElevatedButton.styleFrom(
+                          disabledBackgroundColor: AppColors.forestGreen
+                              .withValues(alpha: 0.16),
+                          disabledForegroundColor: AppColors.forestGreen
+                              .withValues(alpha: 0.45),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
                         child: Text(
                           context.tr(
                             isLastStep
                                 ? 'home_mood_simpan'
                                 : 'home_mood_lanjut',
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),

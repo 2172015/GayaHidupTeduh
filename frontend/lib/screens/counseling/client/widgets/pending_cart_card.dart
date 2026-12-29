@@ -3,16 +3,14 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/counseling/counseling_booking.dart';
 import '../../../../models/counseling/counselor_detail.dart';
 import '../../../../widgets/cards/default_card.dart';
 import '../../../../widgets/display/pill.dart';
 
-/// Menampilkan kartu keranjang multi-sesi berstatus *Pending Payment*
-/// yang mengarah langsung ke layar checkout.
 class PendingCartCard extends DefaultCard {
-  /// Data pemesanan multi-sesi yang belum dibayar.
   final CounselingBooking booking;
 
   PendingCartCard({
@@ -64,7 +62,10 @@ class PendingCartCard extends DefaultCard {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Paket ${booking.items.length} Sesi Konseling',
+                    context.tr(
+                      'konseling_paket_judul',
+                      params: {'count': booking.items.length},
+                    ),
                     style: textTheme.titleMedium?.copyWith(fontSize: 16.5),
                   ),
                   const SizedBox(height: 2),
@@ -81,7 +82,7 @@ class PendingCartCard extends DefaultCard {
             ),
             const SizedBox(width: 8),
             Pill(
-              label: status.label,
+              label: status.localizedLabel(context),
               backgroundColor: status.backgroundColor,
               foregroundColor: status.textColor,
               borderRadius: 12,
@@ -100,7 +101,12 @@ class PendingCartCard extends DefaultCard {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Total: ${CounselorDetail.formatRupiah(booking.totalAmount)}',
+              context.tr(
+                'konseling_paket_total',
+                params: {
+                  'amount': CounselorDetail.formatRupiah(booking.totalAmount),
+                },
+              ),
               style: textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: AppColors.forestGreen,
@@ -109,7 +115,7 @@ class PendingCartCard extends DefaultCard {
             Row(
               children: [
                 Text(
-                  'Lanjutkan Checkout',
+                  context.tr('konseling_paket_lanjut'),
                   style: textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: const Color(0xFFB36B16),

@@ -1,6 +1,7 @@
 /// Model utama halaman cerita pada fitur Me & My Everyday Story.
 library;
 
+import '../../core/utils/app_clock.dart';
 import 'diary_detail.dart';
 
 class Diary {
@@ -60,7 +61,7 @@ class Diary {
 
   bool get canEdit {
     final localCreated = createdAt.toLocal();
-    final now = DateTime.now();
+    final now = AppClock.now();
     return localCreated.year == now.year &&
         localCreated.month == now.month &&
         localCreated.day == now.day;
@@ -68,7 +69,7 @@ class Diary {
 
   bool get isCurrentMonth {
     final localCreated = createdAt.toLocal();
-    final now = DateTime.now();
+    final now = AppClock.now();
     return localCreated.year == now.year && localCreated.month == now.month;
   }
 
@@ -89,7 +90,7 @@ class Diary {
   }
 
   static String get currentMonthYearLabel {
-    final now = DateTime.now();
+    final now = AppClock.now();
     return '${_fullMonths[now.month - 1]} ${now.year}';
   }
 
@@ -144,8 +145,10 @@ class Diary {
           json['diary_id']?.toString() ??
           (rawCreatedAt.isNotEmpty
               ? rawCreatedAt
-              : DateTime.now().toIso8601String()),
-      userId: (json['profile_id'] ?? json['user_id'] ?? '').toString(),
+              : AppClock.now().toIso8601String()),
+      userId:
+          (json['user_data_id'] ?? json['profile_id'] ?? json['user_id'] ?? '')
+              .toString(),
       title: json['title']?.toString() ?? '',
       aiSummary: json['ai_summary']?.toString(),
       details: rawDetails
@@ -154,10 +157,10 @@ class Diary {
           .toList(),
       createdAt: rawCreatedAt.isNotEmpty
           ? DateTime.parse(rawCreatedAt)
-          : DateTime.now(),
+          : AppClock.now(),
       updatedAt: json['updated_at'] != null
           ? DateTime.parse(json['updated_at'].toString())
-          : DateTime.now(),
+          : AppClock.now(),
       deletedAt: json['deleted_at'] != null
           ? DateTime.tryParse(json['deleted_at'].toString())
           : null,
@@ -167,7 +170,7 @@ class Diary {
   Map<String, dynamic> toJson() {
     return {
       'created_at': diaryId,
-      'profile_id': userId,
+      'user_data_id': userId,
       'title': title,
       'ai_summary': aiSummary,
       'updated_at': updatedAt.toIso8601String(),

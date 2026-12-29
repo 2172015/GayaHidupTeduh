@@ -3,23 +3,15 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../widgets/cards/default_card.dart';
 import '../../../../widgets/sections/default_section.dart';
 
-/// Menampilkan progres streak Pohon Kehidupan serta jumlah catatan Diary,
-/// check-in Mood Tracker, dan sesi konseling selesai.
 class WellnessJourneyCard extends DefaultSection {
-  /// Jumlah hari streak aktif.
   final int streakDays;
-
-  /// Total catatan diary yang ditulis.
   final int diaryCount;
-
-  /// Total check-in suasana hati.
   final int checkInCount;
-
-  /// Total sesi konseling yang telah selesai.
   final int completedSessionsCount;
 
   const WellnessJourneyCard({
@@ -29,17 +21,15 @@ class WellnessJourneyCard extends DefaultSection {
     required this.checkInCount,
     required this.completedSessionsCount,
   }) : super(
-         title: 'Perjalanan Teduhku',
          padding: const EdgeInsets.fromLTRB(24, 20, 24, 22),
-         headerSpacing: 14,
          showBottomDivider: true,
        );
 
   String get _treeAsset {
-    if (streakDays >= 21) return 'assets/images/homepage/Streak4-png.png';
-    if (streakDays >= 11) return 'assets/images/homepage/Streak3-png.png';
-    if (streakDays >= 4) return 'assets/images/homepage/Streak2-png.png';
-    return 'assets/images/homepage/Streak1-png.png';
+    if (streakDays < 3) return 'assets/images/homepage/Streak1-png.png';
+    if (streakDays < 14) return 'assets/images/homepage/Streak2-png.png';
+    if (streakDays < 21) return 'assets/images/homepage/Streak3-png.png';
+    return 'assets/images/homepage/Streak4-png.png';
   }
 
   @override
@@ -50,6 +40,11 @@ class WellnessJourneyCard extends DefaultSection {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        Text(
+          context.tr('profil_perjalanan_judul'),
+          style: textTheme.titleLarge,
+        ),
+        const SizedBox(height: 14),
         Row(
           children: [
             Container(
@@ -77,10 +72,18 @@ class WellnessJourneyCard extends DefaultSection {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('$streakDays Hari Streak', style: textTheme.titleMedium),
+                  Text(
+                    context.tr(
+                      'profil_perjalanan_streak',
+                      params: {'days': streakDays},
+                    ),
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w400
+                    ), //title medium
+                  ),
                   const SizedBox(height: 2),
                   Text(
-                    'Pertahankan streakmu dengan mengisi Mood Tracker setiap hari',
+                    context.tr('profil_perjalanan_desc'),
                     style: textTheme.bodySmall?.copyWith(
                       color: AppColors.mutedText,
                     ),
@@ -97,12 +100,20 @@ class WellnessJourneyCard extends DefaultSection {
           child: IntrinsicHeight(
             child: Row(
               children: [
-                _buildStatColumn(textTheme, '$diaryCount', 'Diary'),
+                _buildStatColumn(
+                  textTheme,
+                  '$diaryCount',
+                  context.tr('profil_stat_diary'),
+                ),
                 VerticalDivider(
                   width: 1,
                   color: AppColors.forestGreen.withValues(alpha: 0.16),
                 ),
-                _buildStatColumn(textTheme, '$checkInCount', 'Check-In'),
+                _buildStatColumn(
+                  textTheme,
+                  '$checkInCount',
+                  context.tr('profil_stat_checkin'),
+                ),
                 VerticalDivider(
                   width: 1,
                   color: AppColors.forestGreen.withValues(alpha: 0.16),
@@ -110,7 +121,7 @@ class WellnessJourneyCard extends DefaultSection {
                 _buildStatColumn(
                   textTheme,
                   '$completedSessionsCount',
-                  'Sesi Selesai',
+                  context.tr('profil_stat_sesi'),
                 ),
               ],
             ),

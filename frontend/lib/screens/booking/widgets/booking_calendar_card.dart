@@ -3,17 +3,14 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_date_formatter.dart';
+import '../../../core/l10n/app_i18n.dart';
+import '../../../core/l10n/locale_controller.dart';
 import '../../../core/theme/app_colors.dart';
 
-/// Kalender bulanan interaktif yang menonaktifkan tanggal sebelum [minDate].
 class BookingCalendarCard extends StatefulWidget {
-  /// Tanggal yang sedang terpilih.
   final DateTime selectedDate;
-
-  /// Batas tanggal paling awal yang boleh dipilih (inklusif).
   final DateTime? minDate;
-
-  /// Callback saat pengguna memilih tanggal yang valid.
   final ValueChanged<DateTime> onDateSelected;
 
   const BookingCalendarCard({
@@ -31,7 +28,7 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
   late int _displayedYear;
   late int _displayedMonth;
 
-  static const List<String> _months = [
+  static const List<String> _monthsId = [
     'Januari',
     'Februari',
     'Maret',
@@ -46,15 +43,23 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
     'Desember',
   ];
 
-  static const List<String> _weekdays = [
-    'Sun',
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
+  static const List<String> _monthsEn = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
   ];
+
+  // Urutan header: Minggu (7), Senin (1) .. Sabtu (6)
+  static const List<int> _weekdayOrder = [7, 1, 2, 3, 4, 5, 6];
 
   DateTime _normalize(DateTime d) {
     final local = d.toLocal();
@@ -76,6 +81,7 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final months = LocaleController.instance.isEnglish ? _monthsEn : _monthsId;
     final firstDayOfMonth = DateTime(_displayedYear, _displayedMonth, 1);
     final leadingEmptyCells = firstDayOfMonth.weekday % 7;
     final daysInMonth = DateTime(_displayedYear, _displayedMonth + 1, 0).day;
@@ -102,12 +108,11 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Navigasi Bulan & Tahun
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               IconButton(
-                tooltip: 'Bulan Sebelumnya',
+                tooltip: context.tr('kalender_bulan_sebelumnya'),
                 icon: Icon(
                   Icons.chevron_left_rounded,
                   color: canGoPrevMonth
@@ -128,11 +133,11 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
                     : null,
               ),
               Text(
-                '${_months[_displayedMonth - 1]} $_displayedYear',
+                '${months[_displayedMonth - 1]} $_displayedYear',
                 style: textTheme.titleMedium,
               ),
               IconButton(
-                tooltip: 'Bulan Berikutnya',
+                tooltip: context.tr('kalender_bulan_berikutnya'),
                 icon: const Icon(
                   Icons.chevron_right_rounded,
                   color: AppColors.forestGreen,
@@ -152,14 +157,13 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
           ),
           const SizedBox(height: 12),
 
-          // Header Nama Hari (Sun - Sat)
           Row(
-            children: _weekdays
+            children: _weekdayOrder
                 .map(
-                  (d) => Expanded(
+                  (wd) => Expanded(
                     child: Center(
                       child: Text(
-                        d,
+                        AppDateFormatter.weekdayShort(wd, context: context),
                         style: textTheme.bodySmall?.copyWith(
                           fontWeight: FontWeight.w600,
                           color: AppColors.forestGreen.withValues(alpha: 0.78),
@@ -172,7 +176,6 @@ class _BookingCalendarCardState extends State<BookingCalendarCard> {
           ),
           const SizedBox(height: 8),
 
-          // Grid Tanggal
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),

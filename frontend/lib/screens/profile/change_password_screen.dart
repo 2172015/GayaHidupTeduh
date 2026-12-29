@@ -3,15 +3,16 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/form_validator.dart';
 import '../../services/profile_service.dart';
-import '../../widgets/layout/teduh_bottom_action_bar.dart';
 import '../../widgets/dialogs/teduh_loading_overlay.dart';
-import '../../widgets/layout/teduh_scaffold.dart';
-import '../../widgets/layout/teduh_scroll_header.dart';
 import '../../widgets/inputs/password_strength_checklist.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
+import '../../widgets/layout/teduh_bottom_action_bar.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/layout/teduh_scroll_header.dart';
 import '../../widgets/sections/default_hero_section.dart';
 import '../../widgets/sections/default_section.dart';
 
@@ -57,8 +58,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Kata sandi berhasil diperbarui.'),
+        SnackBar(
+          content: Text(context.tr('sandi_sukses')),
           backgroundColor: AppColors.forestGreen,
         ),
       );
@@ -81,13 +82,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
     return TeduhLoadingOverlay(
       isLoading: _isSaving,
-      message: 'Memperbarui kata sandi...',
+      message: context.tr('sandi_loading'),
       child: TeduhScaffold(
         backgroundColor: AppColors.forestGreen,
         useGradient: false,
         safeAreaTop: false,
         bottomActionBar: TeduhBottomActionBar.primary(
-          label: 'Simpan Kata Sandi',
+          label: context.tr('sandi_tombol_simpan'),
           isDisabled: _isSaving,
           onPressed: _submitPasswordChange,
         ),
@@ -102,9 +103,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             ),
             DefaultHeroSection(
               backgroundColor: AppColors.forestGreen,
-              title: 'Ubah Kata Sandi',
+              title: context.tr('sandi_judul'),
               titleStyle: textTheme.displaySmall,
-              subtitle: 'Masukkan kata sandi lama terlebih dahulu, lalu buat kata sandi baru minimal 8 karakter.',
+              subtitle: context.tr('sandi_subjudul'),
             ),
             Expanded(
               child: ColoredBox(
@@ -118,21 +119,27 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildLabel(textTheme, 'Kata Sandi Lama'),
+                          _buildLabel(
+                            textTheme,
+                            context.tr('sandi_lama_label'),
+                          ),
                           TeduhTextField(
                             controller: _oldPasswordController,
-                            hintText: 'Masukkan kata sandi saat ini',
+                            hintText: context.tr('sandi_lama_hint'),
                             isPassword: true,
                             validator: (val) => (val == null || val.isEmpty)
-                                ? 'Kata sandi lama wajib diisi'
+                                ? context.tr('sandi_lama_wajib')
                                 : null,
                           ),
                           const SizedBox(height: 14),
 
-                          _buildLabel(textTheme, 'Kata Sandi Baru'),
+                          _buildLabel(
+                            textTheme,
+                            context.tr('sandi_baru_label'),
+                          ),
                           TeduhTextField(
                             controller: _newPasswordController,
-                            hintText: 'Minimal 8 karakter',
+                            hintText: context.tr('sandi_baru_hint'),
                             isPassword: true,
                             validator: FormValidator.validatePassword,
                           ),
@@ -141,10 +148,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                           ),
                           const SizedBox(height: 14),
 
-                          _buildLabel(textTheme, 'Konfirmasi Kata Sandi Baru'),
+                          _buildLabel(
+                            textTheme,
+                            context.tr('sandi_konfirmasi_label'),
+                          ),
                           TeduhTextField(
                             controller: _confirmPasswordController,
-                            hintText: 'Ulangi kata sandi baru',
+                            hintText: context.tr('sandi_konfirmasi_hint'),
                             isPassword: true,
                             onFieldSubmitted: (_) => _submitPasswordChange(),
                             validator: (val) =>
@@ -152,14 +162,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                                   val,
                                   _newPasswordController.text,
                                 ),
-                          ),
-                          const SizedBox(height: 12),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: Text(
-                              'Catatan uji coba mock: kata sandi default awal adalah "password123".',
-                              style: textTheme.labelSmall,
-                            ),
                           ),
                         ],
                       ),

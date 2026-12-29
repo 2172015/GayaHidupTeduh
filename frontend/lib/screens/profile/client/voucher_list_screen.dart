@@ -3,9 +3,13 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/user/voucher.dart';
+import '../../../services/notification_service.dart';
 import '../../../services/voucher_service.dart';
 import '../../../widgets/display/pill.dart';
 import '../../../widgets/layout/teduh_scaffold.dart';
@@ -39,13 +43,19 @@ class _VoucherListScreenState extends State<VoucherListScreen> {
   bool _showAvailableTab = true;
   double _scrollProgress = 0.0;
   bool _isLoading = true;
+  bool _hasError = false;
 
   @override
   void initState() {
     super.initState();
-    _voucherService = widget.voucherService ?? MockVoucherService();
+    _voucherService = widget.voucherService ?? SupabaseVoucherService();
     _scrollController.addListener(_onScroll);
     _loadVouchers();
+    unawaited(
+      SupabaseNotificationService()
+          .markAsReadByType(userId: widget.userId, types: const ['voucher'])
+          .catchError((e) => debugPrint('Mark voucher notif read error: $e')),
+    );
   }
 
   void _onScroll() {
@@ -66,14 +76,29 @@ class _VoucherListScreenState extends State<VoucherListScreen> {
     super.dispose();
   }
 
-  Future<void> _loadVouchers() async {
-    setState(() => _isLoading = true);
-    final list = await _voucherService.getUserVouchers(widget.userId);
-    if (!mounted) return;
-    setState(() {
-      _vouchers = list;
-      _isLoading = false;
-    });
+  Future<void> _loadVouchers({bool showLoader = true}) async {
+    if (showLoader) {
+      setState(() {
+        _isLoading = true;
+        _hasError = false;
+      });
+    }
+    try {
+      final list = await _voucherService.getUserVouchers(widget.userId);
+      if (!mounted) return;
+      setState(() {
+        _vouchers = list;
+        _isLoading = false;
+        _hasError = false;
+      });
+    } catch (e) {
+      debugPrint('VoucherListScreen load error: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
   }
 
   void _useVoucherAndBook(Voucher voucher) {
@@ -81,7 +106,10 @@ class _VoucherListScreenState extends State<VoucherListScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Voucher "${voucher.code}" dipilih untuk sesi konseling.',
+          context.tr(
+            'voucher_dipilih_snackbar',
+            params: {'code': voucher.code},
+          ),
         ),
         backgroundColor: AppColors.forestGreen,
       ),
@@ -111,7 +139,7 @@ class _VoucherListScreenState extends State<VoucherListScreen> {
       body: Column(
         children: [
           TeduhScrollHeader(
-            title: 'Voucher Saya',
+            title: context.tr('profil_voucher_judul'),
             scrollProgress: _scrollProgress,
             showBackButton: true,
             initialBackgroundColor: AppColors.forestGreen,
@@ -120,152 +148,210 @@ class _VoucherListScreenState extends State<VoucherListScreen> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                return CustomScrollView(
-                  controller: _scrollController,
-                  physics: const ClampingScrollPhysics(),
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: ColoredBox(
-                        color: AppColors.forestGreen,
-                        child: TeduhScrollFadeSection(
-                          scrollProgress: _scrollProgress,
-                          child: DefaultHeroSection(
-                            backgroundColor: AppColors.forestGreen,
-                            title: 'Voucher Saya',
-                            titleStyle: textTheme.displaySmall,
-                            subtitle: 'Gunakan voucher potongan untuk sesi konseling berikutnya',
+                return RefreshIndicator(
+                  color: AppColors.forestGreen,
+                  backgroundColor: AppColors.warmIvory,
+                  displacement: 18,
+                  onRefresh: () => _loadVouchers(showLoader: false),
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: ClampingScrollPhysics(),
+                    ),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: ColoredBox(
+                          color: AppColors.forestGreen,
+                          child: TeduhScrollFadeSection(
+                            scrollProgress: _scrollProgress,
+                            child: DefaultHeroSection(
+                              backgroundColor: AppColors.forestGreen,
+                              title: context.tr('profil_voucher_judul'),
+                              titleStyle: textTheme.displaySmall,
+                              subtitle: context.tr('voucher_subjudul'),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: Container(
-                          width: double.infinity,
-                          color: AppColors.warmIvory,
-                          padding: const EdgeInsets.only(top: 18, bottom: 28),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // Filter Pill Tersedia / Riwayat
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                padding: const EdgeInsets.fromLTRB(
-                                  24,
-                                  0,
-                                  24,
-                                  18,
-                                ),
-                                child: Row(
-                                  children: [
-                                    _buildTabPill(
-                                      label:
-                                          'Tersedia (${availableList.length})',
-                                      isSelected: _showAvailableTab,
-                                      onTap: () => setState(
-                                        () => _showAvailableTab = true,
+                      SliverToBoxAdapter(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: Container(
+                            width: double.infinity,
+                            color: AppColors.warmIvory,
+                            padding: const EdgeInsets.only(top: 18, bottom: 28),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    24,
+                                    0,
+                                    24,
+                                    18,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      _buildTabPill(
+                                        label: context.tr(
+                                          'voucher_tab_tersedia',
+                                          params: {
+                                            'count': availableList.length,
+                                          },
+                                        ),
+                                        isSelected: _showAvailableTab,
+                                        onTap: () => setState(
+                                          () => _showAvailableTab = true,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    _buildTabPill(
-                                      label: 'Riwayat (${historyList.length})',
-                                      isSelected: !_showAvailableTab,
-                                      onTap: () => setState(
-                                        () => _showAvailableTab = false,
+                                      const SizedBox(width: 10),
+                                      _buildTabPill(
+                                        label: context.tr(
+                                          'voucher_tab_riwayat',
+                                          params: {'count': historyList.length},
+                                        ),
+                                        isSelected: !_showAvailableTab,
+                                        onTap: () => setState(
+                                          () => _showAvailableTab = false,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
 
-                              if (_isLoading)
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 64),
-                                  child: Center(
-                                    child: CircularProgressIndicator(
-                                      color: AppColors.forestGreen,
+                                if (_isLoading)
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 64),
+                                    child: Center(
+                                      child: CircularProgressIndicator(
+                                        color: AppColors.forestGreen,
+                                      ),
                                     ),
-                                  ),
-                                )
-                              else if (displayedList.isEmpty)
-                                DefaultSection(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 48,
-                                  ),
-                                  child: Center(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 60,
-                                          height: 60,
-                                          decoration: const BoxDecoration(
-                                            color: AppColors.softMint,
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: const Icon(
-                                            Icons.confirmation_number_outlined,
-                                            size: 30,
+                                  )
+                                else if (_hasError)
+                                  DefaultSection(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 24,
+                                      vertical: 48,
+                                    ),
+                                    child: Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.cloud_off_rounded,
+                                            size: 38,
                                             color: AppColors.forestGreen,
                                           ),
-                                        ),
-                                        const SizedBox(height: 14),
-                                        Text(
-                                          _showAvailableTab
-                                              ? 'Belum ada voucher tersedia'
-                                              : 'Belum ada riwayat voucher',
-                                          textAlign: TextAlign.center,
-                                          style: textTheme.titleMedium,
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          _showAvailableTab
-                                              ? 'Belum ada voucher tersedia saat ini.'
-                                              : 'Voucher yang sudah dipakai atau kedaluwarsa akan tampil di sini.',
-                                          textAlign: TextAlign.center,
-                                          style: textTheme.bodyMedium,
-                                        ),
-                                      ],
+                                          const SizedBox(height: 12),
+                                          Text(
+                                            context.tr('voucher_galat_muat'),
+                                            textAlign: TextAlign.center,
+                                            style: textTheme.titleMedium,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          OutlinedButton.icon(
+                                            onPressed: _loadVouchers,
+                                            icon: const Icon(
+                                              Icons.refresh_rounded,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              context.tr('umum_muat_ulang'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                else if (displayedList.isEmpty)
+                                  DefaultSection(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 24,
+                                      vertical: 48,
+                                    ),
+                                    child: Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Container(
+                                            width: 60,
+                                            height: 60,
+                                            decoration: const BoxDecoration(
+                                              color: AppColors.softMint,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons
+                                                  .confirmation_number_outlined,
+                                              size: 30,
+                                              color: AppColors.forestGreen,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 14),
+                                          Text(
+                                            context.tr(
+                                              _showAvailableTab
+                                                  ? 'voucher_kosong_tersedia_judul'
+                                                  : 'voucher_kosong_riwayat_judul',
+                                            ),
+                                            textAlign: TextAlign.center,
+                                            style: textTheme.titleMedium,
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            context.tr(
+                                              _showAvailableTab
+                                                  ? 'voucher_kosong_tersedia_desc'
+                                                  : 'voucher_kosong_riwayat_desc',
+                                            ),
+                                            textAlign: TextAlign.center,
+                                            style: textTheme.bodyMedium,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 24,
+                                    ),
+                                    child: Column(
+                                      children: displayedList
+                                          .asMap()
+                                          .entries
+                                          .map((entry) {
+                                            final isLast =
+                                                entry.key ==
+                                                displayedList.length - 1;
+                                            final voucher = entry.value;
+                                            return VoucherTicketCard(
+                                              voucher: voucher,
+                                              margin: EdgeInsets.only(
+                                                bottom: isLast ? 0 : 14,
+                                              ),
+                                              onUsePressed: voucher.isAvailable
+                                                  ? () => _useVoucherAndBook(
+                                                      voucher,
+                                                    )
+                                                  : null,
+                                            );
+                                          })
+                                          .toList(),
                                     ),
                                   ),
-                                )
-                              else
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                  ),
-                                  child: Column(
-                                    children: displayedList.asMap().entries.map(
-                                      (entry) {
-                                        final isLast =
-                                            entry.key ==
-                                            displayedList.length - 1;
-                                        final voucher = entry.value;
-                                        return VoucherTicketCard(
-                                          voucher: voucher,
-                                          margin: EdgeInsets.only(
-                                            bottom: isLast ? 0 : 14,
-                                          ),
-                                          onUsePressed: voucher.isAvailable
-                                              ? () =>
-                                                    _useVoucherAndBook(voucher)
-                                              : null,
-                                        );
-                                      },
-                                    ).toList(),
-                                  ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 );
               },
             ),

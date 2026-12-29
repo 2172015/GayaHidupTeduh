@@ -3,10 +3,12 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_i18n.dart';
+import '../../core/l10n/locale_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/counseling/counselor_detail.dart';
 import '../../models/user/user_profile.dart';
-import '../../services/counseling_service.dart';
+import '../../services/booking_service.dart';
 import '../../widgets/cards/default_card.dart';
 import '../../widgets/display/pill.dart';
 import '../../widgets/display/profile_avatar.dart';
@@ -18,20 +20,18 @@ import '../../widgets/sections/default_section.dart';
 import '../payment/client/checkout_screen.dart';
 import 'widgets/booking_calendar_card.dart';
 
-/// Layar profil lengkap konselor ([UserProfile] + [CounselorDetail]) dengan header terpadu,
-/// biografi, pemilih tanggal & slot waktu (+24 jam & guard 1 konselor), serta daftar ulasan.
 class CounselorProfileScreen extends StatefulWidget {
   final String userId;
   final UserProfile counselor;
   final DateTime selectedDate;
-  final CounselingService counselingService;
+  final BookingService bookingService;
 
   const CounselorProfileScreen({
     super.key,
     required this.userId,
     required this.counselor,
     required this.selectedDate,
-    required this.counselingService,
+    required this.bookingService,
   });
 
   @override
@@ -80,7 +80,7 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
   }
 
   String get _formattedDatePill {
-    const months = [
+    const monthsId = [
       'Jan',
       'Feb',
       'Mar',
@@ -94,12 +94,27 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
       'Nov',
       'Des',
     ];
+    const monthsEn = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final months = LocaleController.instance.isEnglish ? monthsEn : monthsId;
     final d = _selectedDate;
-    return '${months[d.month - 1]} ${d.day}, ${d.year}';
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
   }
 
   bool _isSlotSelected(String timeSlot) {
-    return widget.counselingService.getCartItems().any(
+    return widget.bookingService.getCartItems().any(
       (item) =>
           item.counselor.id == widget.counselor.id &&
           item.date.year == _selectedDate.year &&
@@ -130,7 +145,10 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Pilih Tanggal Sesi', style: textTheme.titleMedium),
+                  Text(
+                    sheetContext.tr('booking_pilih_tanggal'),
+                    style: textTheme.titleMedium,
+                  ),
                   IconButton(
                     icon: const Icon(
                       Icons.close_rounded,
@@ -162,11 +180,13 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
       MaterialPageRoute<void>(
         builder: (_) => CheckoutScreen(
           userId: widget.userId,
-          counselingService: widget.counselingService,
+          bookingService: widget.bookingService,
         ),
       ),
     );
-    setState(() {});
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -175,8 +195,8 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
     final counselor = widget.counselor;
     final detail = counselor.counselorDetail!;
     final availableSlots = detail.availableTimeSlotsForDate(_selectedDate);
-    final cartCount = widget.counselingService.getCartItems().length;
-    final activeCounselor = widget.counselingService.activeCartCounselor;
+    final cartCount = widget.bookingService.getCartItems().length;
+    final activeCounselor = widget.bookingService.activeCartCounselor;
     final isLockedByOther =
         activeCounselor != null && activeCounselor.id != counselor.id;
 
@@ -187,13 +207,12 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
       body: Column(
         children: [
           TeduhScrollHeader(
-            title: 'Counselor Profile',
+            title: context.tr('booking_profil_judul'),
             scrollProgress: _scrollProgress,
             showBackButton: true,
             initialBackgroundColor: AppColors.forestGreen,
             scrolledBackgroundColor: AppColors.forestGreen,
           ),
-
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -218,34 +237,33 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                             subtitle: detail.professionTitle,
                             statusPills: [
                               if (counselor.isVerifiedCounselor)
-                                const Pill(
+                                Pill(
                                   icon: Icons.verified_rounded,
-                                  label: 'Terverifikasi',
-                                  backgroundColor: Color(0xFFE8F4FD),
-                                  foregroundColor: Color(0xFF1D9BF0),
+                                  label: context.tr('booking_terverifikasi'),
+                                  backgroundColor: const Color(0xFFE8F4FD),
+                                  foregroundColor: const Color(0xFF1D9BF0),
                                   fontWeight: FontWeight.w700,
                                 ),
                               Pill(
                                 icon: Icons.star_rounded,
                                 label:
-                                    '${detail.rating} (${detail.reviewCount} Reviews)',
+                                    '${detail.rating} (${context.tr('booking_ulasan_count', params: {'count': detail.reviewCount})})',
                                 backgroundColor: AppColors.sageGreen,
                                 foregroundColor: AppColors.forestGreen,
                                 fontWeight: FontWeight.w700,
                               ),
-                              Pill(
-                                label: detail.specialty,
-                                backgroundColor: AppColors.pureWhite.withValues(
-                                  alpha: 0.16,
+                              if (detail.specialty.isNotEmpty)
+                                Pill(
+                                  label: detail.specialty,
+                                  backgroundColor: AppColors.pureWhite
+                                      .withValues(alpha: 0.16),
+                                  foregroundColor: AppColors.pureWhite,
                                 ),
-                                foregroundColor: AppColors.pureWhite,
-                              ),
                             ],
                           ),
                         ),
                       ),
                     ),
-
                     SliverToBoxAdapter(
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
@@ -260,7 +278,7 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               DefaultSection(
-                                title: 'Tentang Konselor',
+                                title: context.tr('booking_tentang_konselor'),
                                 titleStyle: textTheme.titleLarge,
                                 padding: const EdgeInsets.fromLTRB(
                                   24,
@@ -275,9 +293,8 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                                   style: textTheme.bodyMedium,
                                 ),
                               ),
-
                               DefaultSection(
-                                title: 'Choose Time',
+                                title: context.tr('booking_pilih_waktu'),
                                 titleStyle: textTheme.titleLarge,
                                 trailing: Pill(
                                   icon: Icons.edit_calendar_outlined,
@@ -325,7 +342,13 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                                               const SizedBox(width: 8),
                                               Expanded(
                                                 child: Text(
-                                                  'Kamu sedang memilih sesi bersama ${activeCounselor.fullName}. Selesaikan atau hapus pilihan tersebut untuk memesan konselor ini.',
+                                                  context.tr(
+                                                    'booking_terkunci_konselor_lain',
+                                                    params: {
+                                                      'name': activeCounselor
+                                                          .fullName,
+                                                    },
+                                                  ),
                                                   style: textTheme.bodySmall,
                                                 ),
                                               ),
@@ -339,7 +362,9 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                                           horizontal: 24,
                                         ),
                                         child: Text(
-                                          'Tidak ada slot tersedia pada tanggal ini (< 24 jam sebelum sesi).',
+                                          context.tr(
+                                            'booking_slot_kosong_profil',
+                                          ),
                                           style: textTheme.bodySmall?.copyWith(
                                             fontStyle: FontStyle.italic,
                                             color: AppColors.mutedText,
@@ -354,8 +379,6 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                                         ),
                                         child: Row(
                                           children: availableSlots.map((slot) {
-                                            final isBooked = detail
-                                                .isSlotBooked(slot);
                                             final isSelected = _isSlotSelected(
                                               slot,
                                             );
@@ -364,50 +387,36 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                                               padding: const EdgeInsets.only(
                                                 right: 8,
                                               ),
-                                              child: Opacity(
-                                                opacity: isBooked ? 0.55 : 1.0,
-                                                child: Pill(
-                                                  label: slot,
-                                                  backgroundColor: isBooked
-                                                      ? AppColors.offWhite
-                                                      : isSelected
-                                                      ? AppColors.sageGreen
-                                                      : AppColors.pureWhite,
-                                                  foregroundColor: isBooked
-                                                      ? AppColors.mutedText
-                                                      : AppColors.forestGreen,
-                                                  borderColor: isBooked
-                                                      ? const Color(0xFFCCCCCC)
-                                                      : isSelected
-                                                      ? AppColors.sageGreen
-                                                      : AppColors.forestGreen,
-                                                  borderRadius: 16,
-                                                  fontSize: 13.5,
-                                                  fontWeight: isSelected
-                                                      ? FontWeight.w700
-                                                      : FontWeight.w500,
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 14,
-                                                        vertical: 8,
-                                                      ),
-                                                  onTap: isBooked
-                                                      ? null
-                                                      : () {
-                                                          setState(() {
-                                                            widget
-                                                                .counselingService
-                                                                .toggleCartSlot(
-                                                                  counselor:
-                                                                      counselor,
-                                                                  date:
-                                                                      _selectedDate,
-                                                                  timeSlot:
-                                                                      slot,
-                                                                );
-                                                          });
-                                                        },
-                                                ),
+                                              child: Pill(
+                                                label: slot,
+                                                backgroundColor: isSelected
+                                                    ? AppColors.sageGreen
+                                                    : AppColors.pureWhite,
+                                                foregroundColor:
+                                                    AppColors.forestGreen,
+                                                borderColor: isSelected
+                                                    ? AppColors.sageGreen
+                                                    : AppColors.forestGreen,
+                                                borderRadius: 16,
+                                                fontSize: 13.5,
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 14,
+                                                      vertical: 8,
+                                                    ),
+                                                onTap: () {
+                                                  setState(() {
+                                                    widget.bookingService
+                                                        .toggleCartSlot(
+                                                          counselor: counselor,
+                                                          date: _selectedDate,
+                                                          timeSlot: slot,
+                                                        );
+                                                  });
+                                                },
                                               ),
                                             );
                                           }).toList(),
@@ -432,9 +441,11 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                                   ],
                                 ),
                               ),
-
                               DefaultSection(
-                                title: '${detail.reviewCount} Reviews',
+                                title: context.tr(
+                                  'booking_ulasan_count',
+                                  params: {'count': detail.reviewCount},
+                                ),
                                 titleStyle: textTheme.titleLarge,
                                 padding: const EdgeInsets.fromLTRB(
                                   24,
@@ -443,50 +454,67 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                                   12,
                                 ),
                                 headerSpacing: 14,
-                                child: Column(
-                                  children: detail.reviews.asMap().entries.map((
-                                    entry,
-                                  ) {
-                                    final isLast =
-                                        entry.key == detail.reviews.length - 1;
-                                    final review = entry.value;
+                                child: detail.reviews.isEmpty
+                                    ? Text(
+                                        context.tr('booking_ulasan_kosong'),
+                                        style: textTheme.bodySmall?.copyWith(
+                                          fontStyle: FontStyle.italic,
+                                          color: AppColors.mutedText,
+                                        ),
+                                      )
+                                    : Column(
+                                        children: detail.reviews
+                                            .asMap()
+                                            .entries
+                                            .map((entry) {
+                                              final isLast =
+                                                  entry.key ==
+                                                  detail.reviews.length - 1;
+                                              final review = entry.value;
 
-                                    return DefaultCard(
-                                      backgroundColor: AppColors.pureWhite,
-                                      margin: EdgeInsets.only(
-                                        bottom: isLast ? 0 : 12,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  review.reviewerName,
-                                                  style: textTheme.titleMedium
-                                                      ?.copyWith(fontSize: 16),
+                                              return DefaultCard(
+                                                backgroundColor:
+                                                    AppColors.pureWhite,
+                                                margin: EdgeInsets.only(
+                                                  bottom: isLast ? 0 : 12,
                                                 ),
-                                              ),
-                                              StarRatingSelector(
-                                                rating: review.rating,
-                                                size: 16,
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            review.comment,
-                                            style: textTheme.bodyMedium,
-                                          ),
-                                        ],
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Row(
+                                                      mainAxisAlignment:
+                                                          MainAxisAlignment
+                                                              .spaceBetween,
+                                                      children: [
+                                                        Expanded(
+                                                          child: Text(
+                                                            review.reviewerName,
+                                                            style: textTheme
+                                                                .titleMedium
+                                                                ?.copyWith(
+                                                                  fontSize: 16,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                        StarRatingSelector(
+                                                          rating: review.rating,
+                                                          size: 16,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    const SizedBox(height: 6),
+                                                    Text(
+                                                      review.comment,
+                                                      style:
+                                                          textTheme.bodyMedium,
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+                                            })
+                                            .toList(),
                                       ),
-                                    );
-                                  }).toList(),
-                                ),
                               ),
                             ],
                           ),
@@ -498,7 +526,6 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
               },
             ),
           ),
-
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
@@ -533,13 +560,19 @@ class _CounselorProfileScreenState extends State<CounselorProfileScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          '$cartCount Session(s) Chosen',
+                          context.tr(
+                            'booking_sesi_dipilih',
+                            params: {'count': cartCount},
+                          ),
                           style: textTheme.labelSmall?.copyWith(
                             fontWeight: FontWeight.w600,
                             color: AppColors.forestGreen,
                           ),
                         ),
-                        Text('Book Appointment', style: textTheme.labelLarge),
+                        Text(
+                          context.tr('booking_tombol_pesan'),
+                          style: textTheme.labelLarge,
+                        ),
                       ],
                     ),
                   ),

@@ -1,56 +1,65 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../core/config/supabase_config.dart';
 import '../models/user/voucher.dart';
 
 abstract class VoucherService {
   Future<List<Voucher>> getUserVouchers(String userId);
   Voucher? getSelectedVoucher();
   void selectVoucherForBooking(Voucher? voucher);
-  Future<void> markVoucherAsUsed(String voucherId);
+  Future<void> markVoucherAsUsed(String userVoucherId);
 }
 
-class MockVoucherService implements VoucherService {
-  static final List<Voucher> _vouchers = [
-    Voucher(
-      id: 'v1',
-      code: 'TEDUHSTREAK30',
-      title: 'Voucher Diskon Konseling 30%',
-      description: 'Potongan biaya sesi konseling hingga Rp 25.000',
-      discountType: VoucherDiscountType.percentage,
-      discountValue: 30,
-      maxDiscountAmount: 25000,
-      minTransaction: 100000,
-      expiryDate: DateTime(2026, 12, 31),
-      isUsed: false,
-    ),
-    Voucher(
-      id: 'v2',
-      code: 'TEDUHBERSAMA15',
-      title: 'Voucher Diskon Rp 15.000',
-      description: 'Potongan langsung untuk semua jadwal konseling',
-      discountType: VoucherDiscountType.fixedAmount,
-      discountValue: 15000,
-      minTransaction: 100000,
-      expiryDate: DateTime(2026, 12, 31),
-      isUsed: false,
-    ),
-    Voucher(
-      id: 'v3',
-      code: 'LANGKAHPERTAMA',
-      title: 'Voucher Pengguna Baru Rp 20.000',
-      description: 'Potongan sesi konseling pertama di Gaya Hidup Teduh',
-      discountType: VoucherDiscountType.fixedAmount,
-      discountValue: 20000,
-      minTransaction: 100000,
-      expiryDate: DateTime(2026, 11, 10),
-      isUsed: true,
-    ),
-  ];
-
+/// Implementasi Supabase-native untuk tabel `user_vouchers` & `vouchers`.
+class SupabaseVoucherService implements VoucherService {
   static Voucher? _selectedVoucher;
+
+  final SupabaseClient _client;
+
+  SupabaseVoucherService({SupabaseClient? client})
+    : _client = client ?? SupabaseConfig.client;
+
+  String _resolveUserId(String userId) {
+    final trimmed = userId.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    return _client.auth.currentUser?.id ?? '';
+  }
 
   @override
   Future<List<Voucher>> getUserVouchers(String userId) async {
-    await Future.delayed(const Duration(milliseconds: 220));
-    return List.unmodifiable(_vouchers);
+    final targetId = _resolveUserId(userId);
+    if (targetId.isEmpty) return [];
+
+    // Klaim otomatis voucher bulanan yang memenuhi syarat (tanpa memblokir bila gagal)
+    try {
+      await _client.rpc('claim_eligible_monthly_vouchers');
+    } catch (_) {}
+
+    final rows = await _client
+        .from('user_vouchers')
+        .select(
+          'id, user_data_id, voucher_id, is_used, acquired_at, expires_at, vouchers(*)',
+        )
+        .eq('user_data_id', targetId)
+        .order('is_used', ascending: true)
+        .order('acquired_at', ascending: false);
+
+    final list = (rows as List<dynamic>)
+        .map(
+          (row) => Voucher.fromSupabaseUserVoucher(row as Map<String, dynamic>),
+        )
+        .where((v) => v.code.isNotEmpty)
+        .toList();
+
+    // Bersihkan pilihan jika voucher yang dipilih ternyata sudah terpakai/kedaluwarsa
+    if (_selectedVoucher != null) {
+      final matched = list
+          .where((v) => v.id == _selectedVoucher!.id && v.isAvailable)
+          .firstOrNull;
+      _selectedVoucher = matched;
+    }
+
+    return list;
   }
 
   @override
@@ -62,12 +71,15 @@ class MockVoucherService implements VoucherService {
   }
 
   @override
-  Future<void> markVoucherAsUsed(String voucherId) async {
-    final idx = _vouchers.indexWhere((v) => v.id == voucherId);
-    if (idx != -1) {
-      _vouchers[idx] = _vouchers[idx].copyWith(isUsed: true);
-    }
-    if (_selectedVoucher?.id == voucherId) {
+  Future<void> markVoucherAsUsed(String userVoucherId) async {
+    if (userVoucherId.trim().isEmpty) return;
+
+    await _client
+        .from('user_vouchers')
+        .update({'is_used': true})
+        .eq('id', userVoucherId);
+
+    if (_selectedVoucher?.id == userVoucherId) {
       _selectedVoucher = null;
     }
   }

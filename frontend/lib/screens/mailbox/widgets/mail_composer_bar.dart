@@ -3,44 +3,26 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/mail/mail_message.dart';
 import '../../../services/mailbox_service.dart';
 
-/// Komponen input pesan Mail dengan batas maksimal karakter ([maxMessageLength])
-/// serta batas lampiran file maksimal 3 file (2 MB per file).
 class MailComposerBar extends StatefulWidget {
-  /// Controller teks pesan.
   final TextEditingController controller;
-
-  /// Teks petunjuk kolom pesan.
-  final String hintText;
-
-  /// Daftar file lampiran yang sedang dipilih.
+  final String? hintText;
   final List<MailAttachment> attachments;
-
-  /// Callback saat tombol tambah lampiran diketuk.
   final VoidCallback onAddAttachment;
-
-  /// Callback saat lampiran pada indeks tertentu dihapus.
   final ValueChanged<int> onRemoveAttachment;
-
-  /// Callback saat tombol kirim diketuk.
   final VoidCallback onSend;
-
-  /// Menandakan proses pengiriman sedang berlangsung.
   final bool isSending;
-
-  /// Batas maksimal karakter pesan (default `500`).
   final int maxMessageLength;
-
-  /// Batas maksimal jumlah file per pengiriman (default `3`).
   final int maxAttachments;
 
   const MailComposerBar({
     super.key,
     required this.controller,
-    this.hintText = 'Tulis pesan untuk konselor...',
+    this.hintText,
     required this.attachments,
     required this.onAddAttachment,
     required this.onRemoveAttachment,
@@ -80,6 +62,28 @@ class _MailComposerBarState extends State<MailComposerBar> {
     if (mounted) setState(() {});
   }
 
+  Widget _buildDraftThumbnail(MailAttachment file) {
+    if (file.localBytes != null) {
+      return Image.memory(file.localBytes!, fit: BoxFit.cover);
+    }
+    if (file.assetPath.isNotEmpty) {
+      return Image.asset(
+        file.assetPath,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const Icon(
+          Icons.insert_drive_file_outlined,
+          color: AppColors.forestGreen,
+          size: 26,
+        ),
+      );
+    }
+    return const Icon(
+      Icons.insert_drive_file_outlined,
+      color: AppColors.forestGreen,
+      size: 26,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -110,7 +114,6 @@ class _MailComposerBarState extends State<MailComposerBar> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Pratinjau Lampiran (Maks. 3 File, 2 MB/File)
               if (widget.attachments.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 0, 4, 10),
@@ -139,15 +142,7 @@ class _MailComposerBarState extends State<MailComposerBar> {
                                 SizedBox(
                                   width: 74,
                                   height: 54,
-                                  child: Image.asset(
-                                    file.assetPath,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => const Icon(
-                                      Icons.insert_drive_file_outlined,
-                                      color: AppColors.forestGreen,
-                                      size: 26,
-                                    ),
-                                  ),
+                                  child: _buildDraftThumbnail(file),
                                 ),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -155,7 +150,9 @@ class _MailComposerBarState extends State<MailComposerBar> {
                                     vertical: 3,
                                   ),
                                   child: Text(
-                                    file.formattedSize,
+                                    file.formattedSize.isNotEmpty
+                                        ? file.formattedSize
+                                        : file.fileName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: textTheme.labelSmall?.copyWith(
@@ -172,7 +169,9 @@ class _MailComposerBarState extends State<MailComposerBar> {
                             top: -6,
                             right: -6,
                             child: GestureDetector(
-                              onTap: () => widget.onRemoveAttachment(i),
+                              onTap: widget.isSending
+                                  ? null
+                                  : () => widget.onRemoveAttachment(i),
                               child: Container(
                                 width: 20,
                                 height: 20,
@@ -195,14 +194,16 @@ class _MailComposerBarState extends State<MailComposerBar> {
                 ),
               ],
 
-              // Baris Input: Tombol Lampiran + Kolom Teks + Tombol Kirim
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   IconButton(
                     tooltip: canAttachMore
-                        ? 'Lampirkan File (Maks. 2 MB)'
-                        : 'Batas maksimal ${widget.maxAttachments} file tercapai',
+                        ? context.tr('mail_lampirkan_tooltip')
+                        : context.tr(
+                            'mail_lampiran_penuh_tooltip',
+                            params: {'max': widget.maxAttachments},
+                          ),
                     onPressed: (widget.isSending || !canAttachMore)
                         ? null
                         : widget.onAddAttachment,
@@ -241,7 +242,8 @@ class _MailComposerBarState extends State<MailComposerBar> {
                         textCapitalization: TextCapitalization.sentences,
                         style: textTheme.bodyMedium,
                         decoration: InputDecoration(
-                          hintText: widget.hintText,
+                          hintText:
+                              widget.hintText ?? context.tr('mail_hint_pesan'),
                           hintStyle: textTheme.bodyMedium?.copyWith(
                             color: AppColors.mutedText,
                           ),
@@ -261,7 +263,7 @@ class _MailComposerBarState extends State<MailComposerBar> {
                     width: 44,
                     height: 44,
                     child: IconButton(
-                      tooltip: 'Kirim Pesan',
+                      tooltip: context.tr('mail_kirim_tooltip'),
                       onPressed: (!hasContent || widget.isSending)
                           ? null
                           : widget.onSend,
@@ -274,20 +276,34 @@ class _MailComposerBarState extends State<MailComposerBar> {
                             : AppColors.mutedText,
                         shape: const CircleBorder(),
                       ),
-                      icon: const Icon(Icons.send_rounded, size: 19),
+                      icon: widget.isSending
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.pureWhite,
+                              ),
+                            )
+                          : const Icon(Icons.send_rounded, size: 19),
                     ),
                   ),
                 ],
               ),
 
-              // Keterangan Batas Lampiran (Maks. 3 File, 2 MB/File) & Penghitung Karakter
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Maks. ${widget.maxAttachments} file (2 MB/file) • ${widget.attachments.length}/${widget.maxAttachments}',
+                      context.tr(
+                        'mail_info_lampiran',
+                        params: {
+                          'max': widget.maxAttachments,
+                          'count': widget.attachments.length,
+                        },
+                      ),
                       style: textTheme.labelSmall?.copyWith(fontSize: 11),
                     ),
                     Text(

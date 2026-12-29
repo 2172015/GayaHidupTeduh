@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_date_formatter.dart';
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/counseling/counseling_schedule.dart';
 import '../../../../models/counseling/counselor_detail.dart';
@@ -12,15 +14,6 @@ class ScheduleWeekGrid extends StatelessWidget {
   static const int endHour = 22;
   static const double _hourHeight = 56.0;
   static const double _timeColumnWidth = 50.0;
-  static const List<String> dayHeaders = [
-    'Min',
-    'Sen',
-    'Sel',
-    'Rab',
-    'Kam',
-    'Jum',
-    'Sab',
-  ];
 
   final List<DateTime> weekDates;
   final List<CounselingSchedule> schedules;
@@ -46,7 +39,7 @@ class ScheduleWeekGrid extends StatelessWidget {
 
     return Column(
       children: [
-        // Header 7 Hari (Min – Sab)
+        // Header 7 Hari (Min – Sab / Sun – Sat) via AppDateFormatter
         Container(
           padding: const EdgeInsets.only(top: 6, bottom: 8),
           decoration: BoxDecoration(
@@ -87,7 +80,10 @@ class ScheduleWeekGrid extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        dayHeaders[i],
+                        AppDateFormatter.weekdayShort(
+                          d.weekday,
+                          context: context,
+                        ),
                         style: textTheme.labelSmall?.copyWith(
                           fontSize: 10.5,
                           color: isToday
@@ -147,7 +143,6 @@ class ScheduleWeekGrid extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Kolom Label Jam di Kiri
                           Container(
                             width: _timeColumnWidth,
                             color: AppColors.warmIvory,
@@ -175,8 +170,6 @@ class ScheduleWeekGrid extends StatelessWidget {
                               }),
                             ),
                           ),
-
-                          // 7 Kolom Hari
                           ...List.generate(7, (dayIdx) {
                             final dayKey = CounselorDetail.dateKey(
                               weekDates[dayIdx],
@@ -222,6 +215,9 @@ class _DayScheduleColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bookedLabel = context.tr('jadwal_grid_sesi');
+    final openLabel = context.tr('jadwal_grid_buka');
+
     return Expanded(
       child: Container(
         height: gridTotalHeight,
@@ -291,7 +287,7 @@ class _DayScheduleColumn extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          isBooked ? 'Sesi' : 'Buka',
+                          isBooked ? bookedLabel : openLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

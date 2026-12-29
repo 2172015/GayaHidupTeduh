@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/common/app_settings.dart';
 import '../../../services/profile_service.dart';
@@ -60,20 +61,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadSettings() async {
-    final loaded = await widget.profileService.getSettings(widget.userId);
-    if (!mounted) return;
-    setState(() {
-      _settings = loaded;
-      _isLoading = false;
-    });
+    try {
+      final loaded = await widget.profileService.getSettings(widget.userId);
+      if (!mounted) return;
+      setState(() {
+        _settings = loaded;
+        _isLoading = false;
+      });
+    } catch (e) {
+      debugPrint('SettingsScreen load error: $e');
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
   }
 
   Future<void> _saveSettings(AppSettings updated) async {
+    final previous = _settings;
     setState(() => _settings = updated);
-    await widget.profileService.updateSettings(
-      userId: widget.userId,
-      settings: updated,
-    );
+    try {
+      await widget.profileService.updateSettings(
+        userId: widget.userId,
+        settings: updated,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _settings = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('pengaturan_galat_simpan')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+    }
   }
 
   @override
@@ -88,7 +107,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: Column(
         children: [
           TeduhScrollHeader(
-            title: 'Pengaturan',
+            title: context.tr('pengaturan_judul'),
             scrollProgress: _scrollProgress,
             showBackButton: true,
             initialBackgroundColor: AppColors.forestGreen,
@@ -108,9 +127,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           scrollProgress: _scrollProgress,
                           child: DefaultHeroSection(
                             backgroundColor: AppColors.forestGreen,
-                            title: 'Pengaturan',
+                            title: context.tr('pengaturan_judul'),
                             titleStyle: textTheme.displaySmall,
-                            subtitle: 'Kelola preferensi notifikasi, privasi akun, dan bahasa aplikasi',
+                            subtitle: context.tr('pengaturan_subjudul'),
                           ),
                         ),
                       ),
@@ -142,7 +161,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   children: [
                                     // Section 1: Notifikasi
                                     DefaultSection(
-                                      title: 'Notifikasi',
+                                      title: context.tr(
+                                        'pengaturan_bagian_notif',
+                                      ),
                                       titleStyle: textTheme.titleLarge,
                                       padding: const EdgeInsets.fromLTRB(
                                         24,
@@ -159,8 +180,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                           children: [
                                             _buildSwitchTile(
                                               textTheme: textTheme,
-                                              title: 'Notifikasi Mail Konselor',
-                                              subtitle: 'Terima pemberitahuan saat konselor membalas pesan di Mail',
+                                              title: context.tr(
+                                                'pengaturan_notif_mail',
+                                              ),
+                                              subtitle: context.tr(
+                                                'pengaturan_notif_mail_sub',
+                                              ),
                                               value: _settings
                                                   .chatNotificationsEnabled,
                                               onChanged: (val) => _saveSettings(
@@ -176,9 +201,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                             ),
                                             _buildSwitchTile(
                                               textTheme: textTheme,
-                                              title:
-                                                  'Notifikasi Reminder Harian',
-                                              subtitle: 'Pengingat untuk mengisi Mood Tracker dan jadwal sesi konseling',
+                                              title: context.tr(
+                                                'pengaturan_notif_pengingat',
+                                              ),
+                                              subtitle: context.tr(
+                                                'pengaturan_notif_pengingat_sub',
+                                              ),
                                               value: _settings
                                                   .reminderNotificationsEnabled,
                                               onChanged: (val) => _saveSettings(
@@ -195,7 +223,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                                     // Section 2: Email & Privasi
                                     DefaultSection(
-                                      title: 'Email & Privasi',
+                                      title: context.tr(
+                                        'pengaturan_bagian_privasi',
+                                      ),
                                       titleStyle: textTheme.titleLarge,
                                       padding: const EdgeInsets.fromLTRB(
                                         24,
@@ -212,8 +242,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                           children: [
                                             _buildSwitchTile(
                                               textTheme: textTheme,
-                                              title: 'Email Update & Promo',
-                                              subtitle: 'Terima informasi fitur baru dan voucher promo melalui email',
+                                              title: context.tr(
+                                                'pengaturan_email_promo',
+                                              ),
+                                              subtitle: context.tr(
+                                                'pengaturan_email_promo_sub',
+                                              ),
                                               value:
                                                   _settings.promoEmailsEnabled,
                                               onChanged: (val) => _saveSettings(
@@ -229,9 +263,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                             ),
                                             _buildSwitchTile(
                                               textTheme: textTheme,
-                                              title:
-                                                  'Tampilkan Email ke Konselor',
-                                              subtitle: 'Izinkan konselor melihat alamat emailmu pada detail sesi',
+                                              title: context.tr(
+                                                'pengaturan_tampil_email',
+                                              ),
+                                              subtitle: context.tr(
+                                                'pengaturan_tampil_email_sub',
+                                              ),
                                               value: _settings
                                                   .showEmailToCounselor,
                                               onChanged: (val) => _saveSettings(
@@ -245,9 +282,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       ),
                                     ),
 
-                                    // Section 3: Preferensi Aplikasi
+                                    // Section 3: Bahasa Aplikasi
                                     DefaultSection(
-                                      title: 'Preferensi Aplikasi',
+                                      title: context.tr(
+                                        'pengaturan_bagian_bahasa',
+                                      ),
                                       titleStyle: textTheme.titleLarge,
                                       padding: const EdgeInsets.fromLTRB(
                                         24,
@@ -292,7 +331,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                                                     .start,
                                                             children: [
                                                               Text(
-                                                                lang.label,
+                                                                lang.localizedLabel(
+                                                                  context,
+                                                                ),
                                                                 style: textTheme
                                                                     .bodyMedium
                                                                     ?.copyWith(
@@ -305,7 +346,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                                                 height: 2,
                                                               ),
                                                               Text(
-                                                                lang.subtitle,
+                                                                lang.localizedSubtitle(
+                                                                  context,
+                                                                ),
                                                                 style: textTheme
                                                                     .labelSmall,
                                                               ),

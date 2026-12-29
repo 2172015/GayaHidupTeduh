@@ -3,20 +3,22 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
+import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../models/counseling/booking_slot_item.dart';
-import '../../../models/counseling/counseling_booking.dart';
 import '../../../models/common/payment_method_type.dart';
+import '../../../models/counseling/booking_slot_item.dart';
 import '../../../models/user/voucher.dart';
-import '../../../services/counseling_service.dart';
+import '../../../services/booking_service.dart';
+import '../../../services/payment_service.dart';
 import '../../../services/voucher_service.dart';
-import '../../../widgets/layout/teduh_bottom_action_bar.dart';
-import '../../../widgets/dialogs/teduh_confirm_dialog.dart';
 import '../../../widgets/dialogs/teduh_loading_overlay.dart';
+import '../../../widgets/layout/teduh_bottom_action_bar.dart';
 import '../../../widgets/layout/teduh_scaffold.dart';
 import '../../../widgets/layout/teduh_scroll_header.dart';
 import '../../../widgets/sections/default_hero_section.dart';
 import '../../booking/counselor_list_screen.dart';
+import '../../counseling/client/counseling_screen.dart';
 import 'payment_gateway_screen.dart';
 import 'widgets/checkout_counselor_card.dart';
 import 'widgets/checkout_empty_state.dart';
@@ -24,20 +26,18 @@ import 'widgets/checkout_payment_details_card.dart';
 import 'widgets/checkout_payment_method_card.dart';
 import 'widgets/checkout_voucher_section.dart';
 
-/// Layar checkout pemesanan sesi konseling dengan kartu-kartu mandiri
-/// tanpa pembatas section terpisah.
 class CheckoutScreen extends StatefulWidget {
   final String userId;
-  final CounselingService counselingService;
+  final BookingService? bookingService;
+  final PaymentService? paymentService;
   final VoucherService? voucherService;
-  final CounselingBooking? existingPendingBooking;
 
   const CheckoutScreen({
     super.key,
     required this.userId,
-    required this.counselingService,
+    this.bookingService,
+    this.paymentService,
     this.voucherService,
-    this.existingPendingBooking,
   });
 
   @override
@@ -50,9 +50,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   final ScrollController _scrollController = ScrollController();
 
+  late final BookingService _bookingService;
+  late final PaymentService _paymentService;
   late final VoucherService _voucherService;
-  late PaymentMethodType _selectedPaymentMethod;
-  late Map<String, String> _messages;
+  PaymentMethodType _selectedPaymentMethod =
+      PaymentMethodType.bcaVirtualAccount;
+  final Map<String, String> _messages = {};
   double _scrollProgress = 0.0;
   bool _isProcessing = false;
 
@@ -62,29 +65,29 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   void initState() {
     super.initState();
-    _voucherService = widget.voucherService ?? MockVoucherService();
-    _selectedPaymentMethod =
-        widget.existingPendingBooking?.paymentMethod ??
-        PaymentMethodType.bcaVirtualAccount;
-    _messages = Map<String, String>.from(
-      widget.existingPendingBooking?.counselorMessages ?? {},
-    );
+    _bookingService = widget.bookingService ?? SupabaseBookingService();
+    _paymentService = widget.paymentService ?? SupabasePaymentService();
+    _voucherService = widget.voucherService ?? SupabaseVoucherService();
     _appliedVoucher = _voucherService.getSelectedVoucher();
     _scrollController.addListener(_onScroll);
     _loadAvailableVouchers();
   }
 
   Future<void> _loadAvailableVouchers() async {
-    final all = await _voucherService.getUserVouchers(widget.userId);
-    if (!mounted) return;
-    setState(() {
-      _availableVouchers = all.where((v) => v.isAvailable).toList();
-      if (_appliedVoucher != null &&
-          !_availableVouchers.any((v) => v.id == _appliedVoucher!.id)) {
-        _appliedVoucher = null;
-        _voucherService.selectVoucherForBooking(null);
-      }
-    });
+    try {
+      final all = await _voucherService.getUserVouchers(widget.userId);
+      if (!mounted) return;
+      setState(() {
+        _availableVouchers = all.where((v) => v.isAvailable).toList();
+        if (_appliedVoucher != null &&
+            !_availableVouchers.any((v) => v.id == _appliedVoucher!.id)) {
+          _appliedVoucher = null;
+          _voucherService.selectVoucherForBooking(null);
+        }
+      });
+    } catch (e) {
+      debugPrint('CheckoutScreen load vouchers error: $e');
+    }
   }
 
   void _onScroll() {
@@ -122,11 +125,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         builder: (_) => CounselorListScreen(
           userId: widget.userId,
           initialDate: referenceDate,
-          counselingService: widget.counselingService,
+          bookingService: _bookingService,
         ),
       ),
     );
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   Future<void> _openVoucherPicker(int subtotal) async {
@@ -164,91 +167,134 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     setState(() => _appliedVoucher = null);
   }
 
-  Future<void> _cancelPendingOrder() async {
-    final existing = widget.existingPendingBooking;
-    if (existing == null) return;
-
-    final confirmed = await TeduhConfirmDialog.show(
-      context,
-      title: 'Batalkan Pesanan Konseling?',
-      message:
-          'Pesanan ${existing.sessionId} akan dibatalkan dan jadwal yang dipilih akan dilepaskan.',
-      confirmLabel: 'Batalkan Pesanan',
-      isDestructive: true,
-    );
-    if (!confirmed) return;
-
-    setState(() => _isProcessing = true);
-    await widget.counselingService.cancelBooking(existing.sessionId);
-    widget.counselingService.clearCart();
-
-    if (!mounted) return;
-    setState(() => _isProcessing = false);
-    Navigator.pop(context);
-  }
-
   Future<void> _proceedToPayment() async {
-    final items = widget.counselingService.getCartItems();
+    final items = _bookingService.getCartItems();
     if (items.isEmpty) return;
 
     setState(() => _isProcessing = true);
 
-    final subtotal = items.fold<int>(0, (sum, i) => sum + i.fee);
-    final discount = _appliedVoucher?.calculateDiscount(subtotal) ?? 0;
-    final totalAmount = subtotal - discount;
+    try {
+      final subtotal = items.fold<int>(0, (sum, i) => sum + i.fee);
+      final singleFee = items.first.fee;
+      final discount =
+          _appliedVoucher?.calculateDiscount(
+            subtotal,
+            singleSessionFee: singleFee,
+          ) ??
+          0;
+      final totalAmount = (subtotal - discount).clamp(0, subtotal);
 
-    if (_appliedVoucher != null && discount > 0) {
-      await _voucherService.markVoucherAsUsed(_appliedVoucher!.id);
-    }
+      final pendingBooking = await _bookingService.createPendingBooking(
+        userId: widget.userId,
+        items: items,
+        messages: _messages,
+        paymentMethod: _selectedPaymentMethod,
+        discountAmount: discount,
+        appliedUserVoucherId: discount > 0 ? _appliedVoucher?.id : null,
+      );
 
-    final pendingBooking = await widget.counselingService.createPendingBooking(
-      userId: widget.userId,
-      items: items,
-      messages: _messages,
-      paymentMethod: _selectedPaymentMethod,
-      existingPendingSessionId: widget.existingPendingBooking?.sessionId,
-    );
+      _voucherService.selectVoucherForBooking(null);
+      final trxId = pendingBooking.transactionId ?? '';
 
-    if (!mounted) return;
-    setState(() {
-      _appliedVoucher = null;
-      _isProcessing = false;
-    });
+      // Jika total Rp 0 (mis. voucher gratis 1 sesi), langsung konfirmasi sesi
+      if (totalAmount == 0) {
+        await _paymentService.confirmZeroAmountPayment(trxId);
+        if (!mounted) return;
+        setState(() {
+          _appliedVoucher = null;
+          _isProcessing = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('payment_sukses')),
+            backgroundColor: AppColors.forestGreen,
+          ),
+        );
+        AppNavigator.toCounseling(context);
+        return;
+      }
 
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => PaymentGatewayScreen(
-          booking: pendingBooking,
-          counselingService: widget.counselingService,
-          payableAmount: totalAmount,
+      // Buat tagihan BCA VA / QRIS resmi di Midtrans (batas 15 menit)
+      final instruction = await _paymentService.chargeTransaction(trxId);
+      final syncedBooking = pendingBooking.copyWith(
+        paymentExpiresAt: instruction.expiresAt,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _appliedVoucher = null;
+        _isProcessing = false;
+      });
+
+      // Susun stack [CounselingScreen, PaymentGatewayScreen] sehingga tombol Back
+      // dari PaymentGatewayScreen langsung kembali ke daftar sesi konseling.
+      final navigator = Navigator.of(context);
+      navigator.pushAndRemoveUntil<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => CounselingScreen(userId: widget.userId),
         ),
-      ),
-    );
-    if (mounted) {
-      await _loadAvailableVouchers();
+        (_) => false,
+      );
+      navigator.push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => PaymentGatewayScreen(
+            booking: syncedBooking,
+            initialInstruction: instruction,
+            paymentService: _paymentService,
+          ),
+        ),
+      );
+    } on StateError catch (e) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      final msg = e.message == 'SLOT_UNAVAILABLE'
+          ? context.tr('checkout_galat_slot')
+          : context.tr('checkout_galat_proses');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: AppColors.errorRed),
+      );
+    } catch (e) {
+      debugPrint('CheckoutScreen proceed error: $e');
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('checkout_galat_proses')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final items = widget.counselingService.getCartItems();
+    final items = _bookingService.getCartItems();
     final grouped = _groupByCounselor(items);
     final subtotal = items.fold<int>(0, (sum, i) => sum + i.fee);
-    final discount = _appliedVoucher?.calculateDiscount(subtotal) ?? 0;
-    final totalAmount = subtotal - discount;
+    final singleFee = items.isNotEmpty ? items.first.fee : null;
+    final discount =
+        _appliedVoucher?.calculateDiscount(
+          subtotal,
+          singleSessionFee: singleFee,
+        ) ??
+        0;
+    final totalAmount = (subtotal - discount).clamp(0, subtotal);
 
     return TeduhLoadingOverlay(
       isLoading: _isProcessing,
-      message: 'Menyiapkan pembayaran...',
+      message: context.tr('checkout_loading'),
       child: TeduhScaffold(
         backgroundColor: AppColors.forestGreen,
         useGradient: false,
         safeAreaTop: false,
         bottomActionBar: items.isNotEmpty
             ? TeduhBottomActionBar.primary(
-                label: 'Proceed to Payment',
+                label: context.tr(
+                  totalAmount == 0
+                      ? 'checkout_tombol_konfirmasi_gratis'
+                      : 'checkout_tombol_bayar',
+                ),
                 isDisabled: _isProcessing,
                 onPressed: _proceedToPayment,
               )
@@ -256,7 +302,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         body: Column(
           children: [
             TeduhScrollHeader(
-              title: 'Checkout',
+              title: context.tr('checkout_judul'),
               scrollProgress: _scrollProgress,
               showBackButton: true,
               initialBackgroundColor: AppColors.forestGreen,
@@ -276,9 +322,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             scrollProgress: _scrollProgress,
                             child: DefaultHeroSection(
                               backgroundColor: AppColors.forestGreen,
-                              title: 'Checkout',
+                              title: context.tr('checkout_judul'),
                               titleStyle: textTheme.displaySmall,
-                              subtitle: 'Periksa kembali jadwal sesi dan pilih metode pembayaranmu',
+                              subtitle: context.tr('checkout_subjudul'),
                             ),
                           ),
                         ),
@@ -299,7 +345,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         CrossAxisAlignment.start,
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      // Kartu Konselor & Jadwal (termasuk kolom pesan langsung)
                                       ...grouped.entries.map((entry) {
                                         final slots = entry.value;
                                         final counselor = slots.first.counselor;
@@ -318,8 +363,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                               ),
                                           onDeleteSlot: (slot) {
                                             setState(() {
-                                              widget.counselingService
-                                                  .removeCartSlot(slot.id);
+                                              _bookingService.removeCartSlot(
+                                                slot.id,
+                                              );
                                             });
                                           },
                                           onMessageChanged: (val) =>
@@ -329,8 +375,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                               ),
                                         );
                                       }),
-
-                                      // Kartu Voucher (tanpa judul section terpisah)
                                       CheckoutVoucherCard(
                                         appliedVoucher: _appliedVoucher,
                                         availableCount:
@@ -341,17 +385,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         onRemove: _removeAppliedVoucher,
                                       ),
                                       const SizedBox(height: 14),
-
-                                      // Kartu Metode Pembayaran (judul di dalam kartu)
-                                      CheckoutPaymentMethodCard(
-                                        selectedMethod: _selectedPaymentMethod,
-                                        onMethodSelected: (method) => setState(
-                                          () => _selectedPaymentMethod = method,
+                                      if (totalAmount > 0) ...[
+                                        CheckoutPaymentMethodCard(
+                                          selectedMethod:
+                                              _selectedPaymentMethod,
+                                          onMethodSelected: (method) =>
+                                              setState(
+                                                () => _selectedPaymentMethod =
+                                                    method,
+                                              ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 14),
-
-                                      // Kartu Rincian Biaya (judul di dalam kartu)
+                                        const SizedBox(height: 14),
+                                      ],
                                       CheckoutPaymentDetailsCard(
                                         groupedSlots: grouped,
                                         appliedVoucher: _appliedVoucher,
@@ -359,46 +404,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         totalAmount: totalAmount,
                                         onRemoveVoucher: _removeAppliedVoucher,
                                       ),
-
-                                      if (widget.existingPendingBooking !=
-                                          null) ...[
-                                        const SizedBox(height: 16),
-                                        Align(
-                                          alignment: Alignment.centerRight,
-                                          child: OutlinedButton.icon(
-                                            onPressed: _isProcessing
-                                                ? null
-                                                : _cancelPendingOrder,
-                                            style: OutlinedButton.styleFrom(
-                                              backgroundColor: AppColors
-                                                  .errorRed
-                                                  .withValues(alpha: 0.10),
-                                              foregroundColor:
-                                                  AppColors.errorRed,
-                                              minimumSize: const Size(150, 42),
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 16,
-                                                  ),
-                                              side: const BorderSide(
-                                                color: AppColors.errorRed,
-                                                width: 1.4,
-                                              ),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(16),
-                                              ),
-                                            ),
-                                            icon: const Icon(
-                                              Icons.cancel_outlined,
-                                              size: 18,
-                                            ),
-                                            label: const Text(
-                                              'Batalkan Pesanan',
-                                            ),
-                                          ),
-                                        ),
-                                      ],
                                     ],
                                   ),
                           ),

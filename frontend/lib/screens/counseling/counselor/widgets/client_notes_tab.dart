@@ -3,9 +3,10 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_date_formatter.dart';
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/counseling/counselor_note.dart';
-import '../../../../models/mood/mood_record.dart';
 import '../../../../widgets/cards/default_card.dart';
 
 class ClientNotesTab extends StatelessWidget {
@@ -38,11 +39,11 @@ class ClientNotesTab extends StatelessWidget {
             ),
           ),
           icon: const Icon(Icons.add_rounded, size: 20),
-          label: const Text(
-            'Tambah Catatan Tindak Lanjut',
+          label: Text(
+            context.tr('konselor_catatan_tombol_tambah'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           ),
         ),
         const SizedBox(height: 14),
@@ -51,7 +52,7 @@ class ClientNotesTab extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.only(top: 24),
               child: Text(
-                'Belum ada catatan sesi.',
+                context.tr('konselor_catatan_kosong'),
                 style: textTheme.bodyMedium?.copyWith(
                   color: AppColors.mutedText,
                 ),
@@ -68,7 +69,7 @@ class ClientNotesTab extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      MoodRecord.formatIndoDate(note.date),
+                      AppDateFormatter.formatShortDate(note.date),
                       style: textTheme.labelSmall?.copyWith(
                         color: AppColors.forestGreen,
                         fontWeight: FontWeight.w700,

@@ -5,21 +5,15 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../models/mail/mail_message.dart';
-import '../../../widgets/display/profile_avatar.dart';
 
-/// Menampilkan gelembung pesan rata kiri untuk pesan yang diterima dari
-/// lawan bicara (berlaku baik dari POV klien maupun konselor).
 class ReceiverBubble extends StatelessWidget {
-  /// Data pesan yang diterima.
   final MailMessage message;
-
-  /// Menampilkan nama dan avatar pengirim di bagian atas gelembung.
-  final bool showSenderHeader;
+  final ValueChanged<MailAttachment>? onAttachmentTap;
 
   const ReceiverBubble({
     super.key,
     required this.message,
-    this.showSenderHeader = true,
+    this.onAttachmentTap,
   });
 
   @override
@@ -56,32 +50,6 @@ class ReceiverBubble extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (showSenderHeader) ...[
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ProfileAvatar(
-                      avatarAsset: message.senderAvatarAsset,
-                      size: 24,
-                      borderWidth: 1,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        message.senderName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.forestGreen,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-              ],
-
               if (message.body.isNotEmpty)
                 Text(message.body, style: textTheme.bodyMedium),
 
@@ -90,53 +58,9 @@ class ReceiverBubble extends StatelessWidget {
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: message.attachments.map((file) {
-                    return Container(
-                      width: 82,
-                      decoration: BoxDecoration(
-                        color: AppColors.warmIvory,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.forestGreen.withValues(alpha: 0.18),
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 82,
-                            height: 62,
-                            child: Image.asset(
-                              file.assetPath,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const Center(
-                                child: Icon(
-                                  Icons.insert_drive_file_outlined,
-                                  color: AppColors.forestGreen,
-                                  size: 26,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 4,
-                            ),
-                            child: Text(
-                              file.formattedSize,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.labelSmall?.copyWith(
-                                fontSize: 10.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
+                  children: message.attachments
+                      .map((file) => _buildAttachmentTile(textTheme, file))
+                      .toList(),
                 ),
               ],
 
@@ -150,6 +74,84 @@ class ReceiverBubble extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAttachmentTile(TextTheme textTheme, MailAttachment file) {
+    return GestureDetector(
+      onTap: onAttachmentTap != null ? () => onAttachmentTap!(file) : null,
+      child: Container(
+        width: file.isImage ? 92 : 168,
+        decoration: BoxDecoration(
+          color: AppColors.warmIvory,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: AppColors.forestGreen.withValues(alpha: 0.18),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: file.isImage
+            ? SizedBox(width: 92, height: 82, child: _buildImagePreview(file))
+            : Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 9,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      file.isPdf
+                          ? Icons.picture_as_pdf_rounded
+                          : Icons.insert_drive_file_outlined,
+                      color: AppColors.forestGreen,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        file.fileName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelSmall?.copyWith(
+                          color: AppColors.forestGreen,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildImagePreview(MailAttachment file) {
+    if (file.localBytes != null) {
+      return Image.memory(file.localBytes!, fit: BoxFit.cover);
+    }
+    if (file.hasSignedUrl) {
+      return Image.network(
+        file.signedUrl!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const Center(
+          child: Icon(
+            Icons.image_not_supported_outlined,
+            color: AppColors.forestGreen,
+            size: 26,
+          ),
+        ),
+      );
+    }
+    return Image.asset(
+      file.assetPath,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const Center(
+        child: Icon(
+          Icons.insert_drive_file_outlined,
+          color: AppColors.forestGreen,
+          size: 26,
         ),
       ),
     );

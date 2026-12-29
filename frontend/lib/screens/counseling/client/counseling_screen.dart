@@ -3,10 +3,15 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/counseling/counseling_booking.dart';
+import '../../../models/counseling/counseling_session_status.dart';
+import '../../../services/booking_service.dart';
 import '../../../services/counseling_service.dart';
+import '../../../services/mailbox_service.dart';
+import '../../../services/payment_service.dart';
 import '../../../widgets/display/pill.dart';
 import '../../../widgets/layout/teduh_scaffold.dart';
 import '../../../widgets/layout/teduh_scroll_header.dart';
@@ -14,38 +19,26 @@ import '../../../widgets/navigation/bottom_navigation_bar.dart';
 import '../../../widgets/sections/default_hero_section.dart';
 import '../../../widgets/sections/default_section.dart';
 import '../../booking/counselor_list_screen.dart';
-import '../../payment/client/checkout_screen.dart';
 import 'session_detail_screen.dart';
 import 'widgets/counseling_session_card.dart';
 import 'widgets/pending_cart_card.dart';
 
 enum _SessionFilterTab { ongoing, history }
 
-class _NoStretchScrollBehavior extends ScrollBehavior {
-  const _NoStretchScrollBehavior();
-
-  @override
-  Widget buildOverscrollIndicator(
-    BuildContext context,
-    Widget child,
-    ScrollableDetails details,
-  ) {
-    return child;
-  }
-}
-
-/// Layar tab ketiga yang menampilkan jadwal sesi konseling aktif maupun riwayatnya.
 class CounselingScreen extends StatefulWidget {
-  /// ID pengguna aktif.
   final String userId;
-
-  /// Layanan data konseling.
   final CounselingService? counselingService;
+  final BookingService? bookingService;
+  final PaymentService? paymentService;
+  final MailboxService? mailboxService;
 
   const CounselingScreen({
     super.key,
     this.userId = '278392',
     this.counselingService,
+    this.bookingService,
+    this.paymentService,
+    this.mailboxService,
   });
 
   @override
@@ -56,17 +49,27 @@ class _CounselingScreenState extends State<CounselingScreen> {
   static const double _collapseDistance = 175.0;
 
   late final CounselingService _counselingService;
+  late final BookingService _bookingService;
+  late final PaymentService _paymentService;
+  late final MailboxService _mailboxService;
   final ScrollController _scrollController = ScrollController();
 
   List<CounselingBooking> _bookings = [];
+  Map<String, int> _unreadCountsBySession = {};
   _SessionFilterTab _selectedTab = _SessionFilterTab.ongoing;
   double _scrollProgress = 0.0;
   bool _isLoading = true;
+  bool _hasError = false;
 
   @override
   void initState() {
     super.initState();
-    _counselingService = widget.counselingService ?? MockCounselingService();
+    _paymentService = widget.paymentService ?? SupabasePaymentService();
+    _counselingService =
+        widget.counselingService ??
+        SupabaseCounselingService(paymentService: _paymentService);
+    _bookingService = widget.bookingService ?? SupabaseBookingService();
+    _mailboxService = widget.mailboxService ?? SupabaseMailboxService();
     _scrollController.addListener(_onScroll);
     _loadBookings();
   }
@@ -97,24 +100,60 @@ class _CounselingScreenState extends State<CounselingScreen> {
 
   Future<void> _loadBookings({bool showFullLoader = true}) async {
     if (showFullLoader) {
-      setState(() => _isLoading = true);
+      setState(() {
+        _isLoading = true;
+        _hasError = false;
+      });
     }
-    final items = await _counselingService.getUserBookings(widget.userId);
-    if (!mounted) return;
-    setState(() {
-      _bookings = items;
-      _isLoading = false;
-    });
+    try {
+      final items = await _counselingService.getUserBookings(widget.userId);
+
+      final mailSessionIds = items
+          .where(
+            (b) =>
+                !b.isMultiSession &&
+                (b.status == CounselingSessionStatus.scheduled ||
+                    b.status == CounselingSessionStatus.completed),
+          )
+          .map((b) => b.sessionId)
+          .toList();
+
+      Map<String, int> unreadMap = {};
+      if (mailSessionIds.isNotEmpty) {
+        try {
+          unreadMap = await _mailboxService.getUnreadCountsForSessions(
+            mailSessionIds,
+          );
+        } catch (e) {
+          debugPrint('CounselingScreen unread counts error: $e');
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _bookings = items;
+        _unreadCountsBySession = unreadMap;
+        _isLoading = false;
+        _hasError = false;
+      });
+    } catch (e) {
+      debugPrint('CounselingScreen load error: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
   }
 
   Future<void> _openBookNewSession() async {
-    _counselingService.clearCart();
+    _bookingService.clearCart();
     await Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
         builder: (_) => CounselorListScreen(
           userId: widget.userId,
-          counselingService: _counselingService,
+          bookingService: _bookingService,
         ),
       ),
     );
@@ -122,22 +161,6 @@ class _CounselingScreenState extends State<CounselingScreen> {
   }
 
   Future<void> _handleBookingCardTap(CounselingBooking booking) async {
-    if (booking.isMultiSession) {
-      _counselingService.loadBookingIntoCart(booking);
-      await Navigator.push<void>(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => CheckoutScreen(
-            userId: widget.userId,
-            counselingService: _counselingService,
-            existingPendingBooking: booking,
-          ),
-        ),
-      );
-      _loadBookings(showFullLoader: false);
-      return;
-    }
-
     await Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
@@ -145,6 +168,8 @@ class _CounselingScreenState extends State<CounselingScreen> {
           userId: widget.userId,
           booking: booking,
           counselingService: _counselingService,
+          paymentService: _paymentService,
+          mailboxService: _mailboxService,
         ),
       ),
     );
@@ -154,10 +179,16 @@ class _CounselingScreenState extends State<CounselingScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final ongoing = _bookings.where((b) => b.status.isOngoing).toList()
-      ..sort(_compareByNewestDate);
-    final history = _bookings.where((b) => !b.status.isOngoing).toList()
-      ..sort(_compareByNewestDate);
+    final ongoing =
+        _bookings
+            .where((b) => b.status.isOngoing && !b.isPaymentExpired)
+            .toList()
+          ..sort(_compareByNewestDate);
+    final history =
+        _bookings
+            .where((b) => !b.status.isOngoing || b.isPaymentExpired)
+            .toList()
+          ..sort(_compareByNewestDate);
     final isEmpty = _bookings.isEmpty;
     final isHistoryTab = _selectedTab == _SessionFilterTab.history;
     final displayedBookings = isHistoryTab ? history : ongoing;
@@ -177,7 +208,7 @@ class _CounselingScreenState extends State<CounselingScreen> {
       body: Column(
         children: [
           TeduhScrollHeader(
-            title: 'Counseling',
+            title: context.tr('nav_konseling'),
             scrollProgress: _scrollProgress,
             initialBackgroundColor: AppColors.forestGreen,
             scrolledBackgroundColor: AppColors.forestGreen,
@@ -186,13 +217,12 @@ class _CounselingScreenState extends State<CounselingScreen> {
                 icon: Icons.add_rounded,
                 iconColor: AppColors.forestGreen,
                 backgroundColor: AppColors.sageGreen,
-                tooltip: 'Book New Session',
+                tooltip: context.tr('konseling_tombol_pesan_baru'),
                 iconSize: 22,
                 onPressed: _openBookNewSession,
               ),
             ],
           ),
-
           Expanded(
             child: Stack(
               children: [
@@ -204,176 +234,226 @@ class _CounselingScreenState extends State<CounselingScreen> {
                 ),
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    return ScrollConfiguration(
-                      behavior: const _NoStretchScrollBehavior(),
-                      child: RefreshIndicator(
-                        color: AppColors.forestGreen,
-                        backgroundColor: AppColors.warmIvory,
-                        displacement: 24,
-                        onRefresh: () => _loadBookings(showFullLoader: false),
-                        child: CustomScrollView(
-                          controller: _scrollController,
-                          physics: const AlwaysScrollableScrollPhysics(
-                            parent: ClampingScrollPhysics(),
-                          ),
-                          slivers: [
-                            SliverToBoxAdapter(
-                              child: ColoredBox(
-                                color: AppColors.forestGreen,
-                                child: TeduhScrollFadeSection(
-                                  scrollProgress: _scrollProgress,
-                                  child: DefaultHeroSection(
-                                    backgroundColor: AppColors.forestGreen,
-                                    title: 'Counseling',
-                                    titleStyle: textTheme.displaySmall,
-                                    subtitle: 'Ruang aman untuk bercerita dan bertumbuh\nbersama konselor profesional',
-                                    extraContent: SizedBox(
-                                      width: double.infinity,
-                                      height: 46,
-                                      child: ElevatedButton.icon(
-                                        onPressed: _openBookNewSession,
-                                        icon: const Icon(
-                                          Icons.add_circle_outline_rounded,
-                                          size: 20,
+                    return RefreshIndicator(
+                      color: AppColors.forestGreen,
+                      backgroundColor: AppColors.warmIvory,
+                      displacement: 24,
+                      onRefresh: () => _loadBookings(showFullLoader: false),
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: ClampingScrollPhysics(),
+                        ),
+                        slivers: [
+                          SliverToBoxAdapter(
+                            child: ColoredBox(
+                              color: AppColors.forestGreen,
+                              child: TeduhScrollFadeSection(
+                                scrollProgress: _scrollProgress,
+                                child: DefaultHeroSection(
+                                  backgroundColor: AppColors.forestGreen,
+                                  title: context.tr('nav_konseling'),
+                                  titleStyle: textTheme.displaySmall,
+                                  subtitle: context.tr('konseling_subjudul'),
+                                  extraContent: SizedBox(
+                                    width: double.infinity,
+                                    height: 46,
+                                    child: ElevatedButton.icon(
+                                      onPressed: _openBookNewSession,
+                                      icon: const Icon(
+                                        Icons.add_circle_outline_rounded,
+                                        size: 20,
+                                      ),
+                                      label: Text(
+                                        context.tr(
+                                          'konseling_tombol_pesan_baru',
                                         ),
-                                        label: const Text('Book New Session'),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-
-                            SliverToBoxAdapter(
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight: constraints.maxHeight,
+                          ),
+                          SliverToBoxAdapter(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: constraints.maxHeight,
+                              ),
+                              child: Container(
+                                width: double.infinity,
+                                color: AppColors.warmIvory,
+                                padding: const EdgeInsets.only(
+                                  top: 18,
+                                  bottom: 28,
                                 ),
-                                child: Container(
-                                  width: double.infinity,
-                                  color: AppColors.warmIvory,
-                                  padding: const EdgeInsets.only(
-                                    top: 18,
-                                    bottom: 28,
-                                  ),
-                                  child: _isLoading
-                                      ? const Padding(
-                                          padding: EdgeInsets.symmetric(
-                                            vertical: 64,
+                                child: _isLoading
+                                    ? const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: 64,
+                                        ),
+                                        child: Center(
+                                          child: CircularProgressIndicator(
+                                            color: AppColors.forestGreen,
                                           ),
-                                          child: Center(
-                                            child: CircularProgressIndicator(
-                                              color: AppColors.forestGreen,
-                                            ),
-                                          ),
-                                        )
-                                      : isEmpty
-                                      ? _buildEmptyState(
-                                          textTheme,
-                                          title: 'Belum ada riwayat sesi',
-                                          message: 'Ketuk tombol "Book New Session" di atas untuk menjadwalkan sesi konseling pertamamu.',
-                                        )
-                                      : Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            SingleChildScrollView(
-                                              scrollDirection: Axis.horizontal,
-                                              padding:
-                                                  const EdgeInsets.fromLTRB(
-                                                    24,
-                                                    0,
-                                                    24,
-                                                    18,
-                                                  ),
-                                              child: Row(
-                                                children: [
-                                                  _buildFilterPill(
-                                                    label: 'Ongoing Sessions',
-                                                    tab: _SessionFilterTab
-                                                        .ongoing,
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  _buildFilterPill(
-                                                    label: 'Session History',
-                                                    tab: _SessionFilterTab
-                                                        .history,
-                                                  ),
-                                                ],
+                                        ),
+                                      )
+                                    : _hasError
+                                    ? DefaultSection(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 24,
+                                          vertical: 44,
+                                        ),
+                                        child: Center(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.cloud_off_rounded,
+                                                size: 38,
+                                                color: AppColors.forestGreen,
                                               ),
-                                            ),
-
-                                            if (displayedBookings.isEmpty)
-                                              _buildEmptyState(
-                                                textTheme,
-                                                title: !isHistoryTab
-                                                    ? 'Tidak ada sesi aktif'
-                                                    : 'Belum ada riwayat sesi',
-                                                message: !isHistoryTab
-                                                    ? 'Kamu belum memiliki sesi terjadwal atau menunggu pembayaran saat ini.'
-                                                    : 'Sesi konseling yang telah selesai atau dibatalkan akan muncul di sini.',
-                                              )
-                                            else if (isHistoryTab)
-                                              _buildGroupedHistoryList(
-                                                textTheme,
-                                                displayedBookings,
-                                              )
-                                            else
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 24,
-                                                    ),
-                                                child: Column(
-                                                  children: displayedBookings
-                                                      .asMap()
-                                                      .entries
-                                                      .map((entry) {
-                                                        final isLast =
-                                                            entry.key ==
-                                                            displayedBookings
-                                                                    .length -
-                                                                1;
-                                                        final booking =
-                                                            entry.value;
-                                                        final margin =
-                                                            EdgeInsets.only(
-                                                              bottom: isLast
-                                                                  ? 0
-                                                                  : 12,
-                                                            );
-                                                        return booking
-                                                                .isMultiSession
-                                                            ? PendingCartCard(
-                                                                booking:
-                                                                    booking,
-                                                                margin: margin,
-                                                                onTap: () =>
-                                                                    _handleBookingCardTap(
-                                                                      booking,
-                                                                    ),
-                                                              )
-                                                            : CounselingSessionCard(
-                                                                booking:
-                                                                    booking,
-                                                                margin: margin,
-                                                                onTap: () =>
-                                                                    _handleBookingCardTap(
-                                                                      booking,
-                                                                    ),
-                                                              );
-                                                      })
-                                                      .toList(),
+                                              const SizedBox(height: 12),
+                                              Text(
+                                                context.tr(
+                                                  'konseling_galat_muat',
+                                                ),
+                                                textAlign: TextAlign.center,
+                                                style: textTheme.titleMedium,
+                                              ),
+                                              const SizedBox(height: 12),
+                                              OutlinedButton.icon(
+                                                onPressed: _loadBookings,
+                                                icon: const Icon(
+                                                  Icons.refresh_rounded,
+                                                  size: 18,
+                                                ),
+                                                label: Text(
+                                                  context.tr(
+                                                    'umum_muat_ulang',
+                                                  ),
                                                 ),
                                               ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
-                                ),
+                                      )
+                                    : isEmpty
+                                    ? _buildEmptyState(
+                                        textTheme,
+                                        title: context.tr(
+                                          'konseling_kosong_semua_judul',
+                                        ),
+                                        message: context.tr(
+                                          'konseling_kosong_semua_desc',
+                                        ),
+                                      )
+                                    : Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SingleChildScrollView(
+                                            scrollDirection: Axis.horizontal,
+                                            padding:
+                                                const EdgeInsets.fromLTRB(
+                                                  24,
+                                                  0,
+                                                  24,
+                                                  18,
+                                                ),
+                                            child: Row(
+                                              children: [
+                                                _buildFilterPill(
+                                                  label: context.tr(
+                                                    'konseling_tab_aktif',
+                                                  ),
+                                                  tab: _SessionFilterTab
+                                                      .ongoing,
+                                                ),
+                                                const SizedBox(width: 10),
+                                                _buildFilterPill(
+                                                  label: context.tr(
+                                                    'konseling_tab_riwayat',
+                                                  ),
+                                                  tab: _SessionFilterTab
+                                                      .history,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (displayedBookings.isEmpty)
+                                            _buildEmptyState(
+                                              textTheme,
+                                              title: context.tr(
+                                                !isHistoryTab
+                                                    ? 'konseling_kosong_aktif_judul'
+                                                    : 'konseling_kosong_riwayat_judul',
+                                              ),
+                                              message: context.tr(
+                                                !isHistoryTab
+                                                    ? 'konseling_kosong_aktif_desc'
+                                                    : 'konseling_kosong_riwayat_desc',
+                                              ),
+                                            )
+                                          else if (isHistoryTab)
+                                            _buildGroupedHistoryList(
+                                              textTheme,
+                                              displayedBookings,
+                                            )
+                                          else
+                                            Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 24,
+                                                  ),
+                                              child: Column(
+                                                children: displayedBookings.asMap().entries.map((
+                                                  entry,
+                                                ) {
+                                                  final isLast =
+                                                      entry.key ==
+                                                      displayedBookings
+                                                              .length -
+                                                          1;
+                                                  final booking = entry.value;
+                                                  final margin =
+                                                      EdgeInsets.only(
+                                                        bottom: isLast
+                                                            ? 0
+                                                            : 12,
+                                                      );
+                                                  return booking
+                                                          .isMultiSession
+                                                      ? PendingCartCard(
+                                                          booking: booking,
+                                                          margin: margin,
+                                                          onTap: () =>
+                                                              _handleBookingCardTap(
+                                                                booking,
+                                                              ),
+                                                        )
+                                                      : CounselingSessionCard(
+                                                          booking: booking,
+                                                          unreadMailCount:
+                                                              _unreadCountsBySession[booking
+                                                                  .sessionId] ??
+                                                              0,
+                                                          margin: margin,
+                                                          onTap: () =>
+                                                              _handleBookingCardTap(
+                                                                booking,
+                                                              ),
+                                                        );
+                                                }).toList(),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     );
                   },
@@ -411,6 +491,7 @@ class _CounselingScreenState extends State<CounselingScreen> {
           ),
           child: CounselingSessionCard(
             booking: booking,
+            unreadMailCount: _unreadCountsBySession[booking.sessionId] ?? 0,
             onTap: () => _handleBookingCardTap(booking),
           ),
         );

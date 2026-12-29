@@ -248,12 +248,17 @@ class MoodDimension {
     final label = (json['dimension'] ?? json['label'] ?? '').toString();
     final rawLabels = json['scale_labels'] as List<dynamic>?;
     final parsedLabels = rawLabels?.map((e) => e.toString()).toList();
+    final rawImage = (json['image_url'] ?? json['asset_path'])
+        ?.toString()
+        .trim();
 
     return MoodDimension(
       dimensionId: id,
       label: label,
       question: json['question']?.toString() ?? '',
-      assetPath: json['asset_path']?.toString() ?? _resolveAssetPath(id, label),
+      assetPath: (rawImage != null && rawImage.isNotEmpty)
+          ? rawImage
+          : _resolveAssetPath(id, label),
       isNegative: json['is_negative'] as bool? ?? false,
       maxScore: json['max_score'] as int? ?? 5,
       scaleLabels: (parsedLabels != null && parsedLabels.isNotEmpty)

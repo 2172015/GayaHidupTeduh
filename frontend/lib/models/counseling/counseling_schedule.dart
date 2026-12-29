@@ -1,6 +1,10 @@
 /// Model 1 slot sesi konseling konkret (`counseling_schedules`).
 library;
 
+import 'package:flutter/widgets.dart';
+
+import '../../core/l10n/app_i18n.dart';
+
 enum CounselingScheduleStatus {
   available('Terbuka'),
   booked('Dipesan'),
@@ -8,10 +12,21 @@ enum CounselingScheduleStatus {
 
   final String label;
   const CounselingScheduleStatus(this.label);
+
+  String localizedLabel(BuildContext context) {
+    switch (this) {
+      case CounselingScheduleStatus.available:
+        return context.tr('jadwal_status_terbuka');
+      case CounselingScheduleStatus.booked:
+        return context.tr('jadwal_status_dipesan');
+      case CounselingScheduleStatus.completed:
+        return context.tr('jadwal_status_selesai');
+    }
+  }
 }
 
 /// Menyimpan 1 slot sesi konseling yang terhubung ke [templateId]
-/// (`counselor_schedule_template_id`).
+/// (`schedule_template_id`).
 class CounselingSchedule {
   final String id;
   final String templateId;
@@ -71,12 +86,17 @@ class CounselingSchedule {
   }
 }
 
-/// Exception yang dilempar ketika jadwal baru bentrok dengan jadwal lama
-/// (aturan *keep oldest*).
+/// Exception yang dilempar ketika jadwal baru bentrok dengan jadwal lama.
 class ScheduleOverlapException implements Exception {
   final List<CounselingSchedule> conflicts;
+  final String? templateId;
+  final int savedCount;
 
-  const ScheduleOverlapException(this.conflicts);
+  const ScheduleOverlapException(
+    this.conflicts, {
+    this.templateId,
+    this.savedCount = 0,
+  });
 
   @override
   String toString() =>

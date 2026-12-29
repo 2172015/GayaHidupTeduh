@@ -1,8 +1,9 @@
-/// Bottom sheet detail skor 5 dimensi check-in mood klien.
+/// Bottom sheet detail skor dimensi check-in mood klien.
 library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_date_formatter.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/mood/mood_record.dart';
 import '../../../../widgets/display/pill.dart';
@@ -42,7 +43,13 @@ void showClientMoodDetailSheet(BuildContext context, MoodRecord record) {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(record.formattedDate, style: textTheme.titleLarge),
+                  Text(
+                    AppDateFormatter.formatShortDate(
+                      record.date,
+                      context: sheetCtx,
+                    ),
+                    style: textTheme.titleLarge,
+                  ),
                   Pill(
                     label:
                         '${level.label} (${record.overallAverage.toStringAsFixed(1)}/${record.maxScore})',

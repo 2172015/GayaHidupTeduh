@@ -3,14 +3,13 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/user/user_profile.dart';
 import '../../../widgets/cards/default_card.dart';
 import '../../../widgets/display/pill.dart';
 import '../../../widgets/display/profile_avatar.dart';
 
-/// Menampilkan kartu informasi konselor ([UserProfile]) beserta pilihan slot jam
-/// yang memenuhi batas waktu minimal +24 jam serta pembatasan 1 konselor per checkout.
 class CounselorCard extends DefaultCard {
   final UserProfile counselor;
   final DateTime selectedDate;
@@ -52,7 +51,7 @@ class CounselorCard extends DefaultCard {
               ProfileAvatar(
                 avatarAsset: counselor.avatarAsset,
                 size: 76,
-                borderWidth: 1.5,
+                borderWidth: 0.5,
                 onTap: onViewProfileTapped,
               ),
               const SizedBox(height: 8),
@@ -78,7 +77,7 @@ class CounselorCard extends DefaultCard {
               GestureDetector(
                 onTap: onViewProfileTapped,
                 child: Text(
-                  'View Profile',
+                  context.tr('booking_lihat_profil'),
                   style: textTheme.labelSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: AppColors.forestGreen,
@@ -116,7 +115,10 @@ class CounselorCard extends DefaultCard {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${detail.professionTitle} • ${detail.specialty}',
+                  detail.specialty.isNotEmpty &&
+                          detail.specialty != detail.professionTitle
+                      ? '${detail.professionTitle} • ${detail.specialty}'
+                      : detail.professionTitle,
                   style: textTheme.bodySmall?.copyWith(
                     color: AppColors.mutedText,
                   ),
@@ -125,7 +127,7 @@ class CounselorCard extends DefaultCard {
 
                 if (availableSlots.isEmpty)
                   Text(
-                    'Tidak ada slot tersedia (< 24 jam sebelum sesi)',
+                    context.tr('booking_slot_kosong_ringkas'),
                     style: textTheme.labelSmall?.copyWith(
                       fontStyle: FontStyle.italic,
                       color: AppColors.mutedText,
@@ -136,40 +138,34 @@ class CounselorCard extends DefaultCard {
                     spacing: 6,
                     runSpacing: 6,
                     children: availableSlots.map((slot) {
-                      final isBooked = detail.isSlotBooked(slot);
                       final isSelected = selectedTimeSlots.contains(slot);
-                      final isInactive = isBooked || isLockedByOtherCounselor;
+                      final isInactive = isLockedByOtherCounselor;
 
-                      return Opacity(
-                        opacity: isBooked ? 0.55 : 1.0,
-                        child: Pill(
-                          label: slot,
-                          backgroundColor: isInactive
-                              ? AppColors.offWhite
-                              : isSelected
-                              ? AppColors.sageGreen
-                              : AppColors.pureWhite,
-                          foregroundColor: isInactive
-                              ? AppColors.mutedText
-                              : AppColors.forestGreen,
-                          borderColor: isInactive
-                              ? const Color(0xFFBDBDBD)
-                              : isSelected
-                              ? AppColors.sageGreen
-                              : AppColors.forestGreen,
-                          borderRadius: 14,
-                          fontSize: 12,
-                          fontWeight: !isInactive && isSelected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          onTap: isInactive
-                              ? null
-                              : () => onTimeSlotTapped(slot),
+                      return Pill(
+                        label: slot,
+                        backgroundColor: isInactive
+                            ? AppColors.offWhite
+                            : isSelected
+                            ? AppColors.sageGreen
+                            : AppColors.pureWhite,
+                        foregroundColor: isInactive
+                            ? AppColors.mutedText
+                            : AppColors.forestGreen,
+                        borderColor: isInactive
+                            ? const Color(0xFFBDBDBD).withValues(alpha: 0.5)
+                            : isSelected
+                            ? AppColors.sageGreen.withValues(alpha: 0.6)
+                            : AppColors.forestGreen.withValues(alpha: 0.3),
+                        borderRadius: 14,
+                        fontSize: 12,
+                        fontWeight: !isInactive && isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
                         ),
+                        onTap: isInactive ? null : () => onTimeSlotTapped(slot),
                       );
                     }).toList(),
                   ),

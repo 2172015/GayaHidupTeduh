@@ -4,31 +4,36 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/config/supabase_config.dart';
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/counseling/counseling_booking.dart';
 import '../../../models/counseling/counseling_session_status.dart';
 import '../../../models/user/user_profile.dart';
 import '../../../services/counseling_service.dart';
+import '../../../services/mailbox_service.dart';
 import '../../../services/profile_service.dart';
 import '../../../widgets/display/pill.dart';
 import '../../../widgets/layout/teduh_page_header.dart';
 import '../../../widgets/layout/teduh_scaffold.dart';
+import '../../../widgets/navigation/counselor_bottom_nav.dart';
 import '../../mailbox/mail_screen.dart';
 import 'counselor_client_detail_screen.dart';
-import '../../../widgets/navigation/counselor_bottom_nav.dart';
 import 'widgets/counselor_session_card.dart';
 
 class CounselorSessionsScreen extends StatefulWidget {
   final String counselorId;
   final CounselingService? counselingService;
   final ProfileService? profileService;
+  final MailboxService? mailboxService;
 
   const CounselorSessionsScreen({
     super.key,
-    this.counselorId = 'c2',
+    this.counselorId = '',
     this.counselingService,
     this.profileService,
+    this.mailboxService,
   });
 
   @override
@@ -41,41 +46,110 @@ class _CounselorSessionsScreenState extends State<CounselorSessionsScreen> {
 
   late final CounselingService _counselingService;
   late final ProfileService _profileService;
+  late final MailboxService _mailboxService;
 
   UserProfile? _counselor;
   List<CounselingBooking> _allBookings = [];
   final Map<String, UserProfile> _clientProfiles = {};
+  Map<String, int> _unreadCountsBySession = {};
   int _selectedFilterIndex = 0; // 0: Terjadwal, 1: Selesai, 2: Semua
   bool _isLoading = true;
+  bool _hasError = false;
+
+  String get _effectiveCounselorId {
+    final trimmed = widget.counselorId.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    return SupabaseConfig.client.auth.currentUser?.id ?? '';
+  }
 
   @override
   void initState() {
     super.initState();
-    _counselingService = widget.counselingService ?? MockCounselingService();
-    _profileService = widget.profileService ?? MockProfileService();
+    _counselingService =
+        widget.counselingService ?? SupabaseCounselingService();
+    _profileService = widget.profileService ?? SupabaseProfileService();
+    _mailboxService = widget.mailboxService ?? SupabaseMailboxService();
     _loadSessions();
   }
 
-  Future<void> _loadSessions() async {
-    setState(() => _isLoading = true);
-    final counselors = _counselingService.getCounselors();
-    final matched =
-        counselors.where((c) => c.id == widget.counselorId).firstOrNull ??
-        counselors.first;
-
-    final bookings = await _counselingService.getCounselorBookings(matched.id);
-    for (final b in bookings) {
-      if (!_clientProfiles.containsKey(b.userId)) {
-        _clientProfiles[b.userId] = await _profileService.getProfile(b.userId);
-      }
+  Future<void> _loadSessions({bool showFullLoader = true}) async {
+    if (showFullLoader) {
+      setState(() {
+        _isLoading = true;
+        _hasError = false;
+      });
     }
 
-    if (!mounted) return;
-    setState(() {
-      _counselor = matched;
-      _allBookings = bookings;
-      _isLoading = false;
-    });
+    try {
+      final targetId = _effectiveCounselorId;
+      if (targetId.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _isLoading = false;
+          _hasError = true;
+        });
+        return;
+      }
+
+      final (counselorProfile, bookings) = await (
+        _profileService.getProfile(targetId),
+        _counselingService.getCounselorBookings(targetId),
+      ).wait;
+
+      final uniqueClientIds = bookings
+          .map((b) => b.userId)
+          .where((id) => id.isNotEmpty && !_clientProfiles.containsKey(id))
+          .toSet()
+          .toList();
+
+      final mailSessionIds = bookings
+          .where(
+            (b) =>
+                b.status == CounselingSessionStatus.scheduled ||
+                b.status == CounselingSessionStatus.completed,
+          )
+          .map((b) => b.sessionId)
+          .toList();
+
+      final (fetchedProfiles, unreadMap) = await (
+        Future.wait(
+          uniqueClientIds.map((cid) async {
+            try {
+              return MapEntry(cid, await _profileService.getProfile(cid));
+            } catch (_) {
+              return null;
+            }
+          }),
+        ),
+        mailSessionIds.isEmpty
+            ? Future.value(<String, int>{})
+            : _mailboxService
+                  .getUnreadCountsForSessions(mailSessionIds)
+                  .catchError((_) => <String, int>{}),
+      ).wait;
+
+      for (final entry in fetchedProfiles) {
+        if (entry != null) {
+          _clientProfiles[entry.key] = entry.value;
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _counselor = counselorProfile;
+        _allBookings = bookings;
+        _unreadCountsBySession = unreadMap;
+        _isLoading = false;
+        _hasError = false;
+      });
+    } catch (e) {
+      debugPrint('CounselorSessionsScreen load error: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
   }
 
   List<CounselingBooking> get _filteredBookings {
@@ -103,15 +177,17 @@ class _CounselorSessionsScreenState extends State<CounselorSessionsScreen> {
           counselor: _counselor!,
           counselingService: _counselingService,
           profileService: _profileService,
+          mailboxService: _mailboxService,
         ),
       ),
     );
-    await _loadSessions();
+    await _loadSessions(showFullLoader: false);
   }
 
   Future<void> _openMail(CounselingBooking booking) async {
     if (_counselor == null) return;
     final client = _clientProfiles[booking.userId];
+    final clientLabel = context.tr('konselor_klien_label');
     await Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
@@ -120,13 +196,15 @@ class _CounselorSessionsScreenState extends State<CounselorSessionsScreen> {
           currentUserId: _counselor!.id,
           currentUserName: _counselor!.fullName,
           currentUserAvatarAsset: _counselor!.avatarAsset,
-          peerName: client?.fullName ?? 'Klien #${booking.userId}',
-          peerSubtitle: 'Klien • ${booking.sessionId}',
+          peerName: client?.fullName ?? '$clientLabel #${booking.userId}',
+          peerSubtitle: '$clientLabel • ${booking.sessionId}',
           peerAvatarAsset:
               client?.avatarAsset ?? 'assets/images/profilepicture/male_1.jpg',
+          mailboxService: _mailboxService,
         ),
       ),
     );
+    await _loadSessions(showFullLoader: false);
   }
 
   @override
@@ -134,7 +212,11 @@ class _CounselorSessionsScreenState extends State<CounselorSessionsScreen> {
     final topInset = MediaQuery.paddingOf(context).top;
     final textTheme = Theme.of(context).textTheme;
     final filtered = _filteredBookings;
-    const filterLabels = ['Terjadwal', 'Selesai', 'Semua'];
+    final filterLabels = [
+      context.tr('konselor_filter_terjadwal'),
+      context.tr('konselor_filter_selesai'),
+      context.tr('konselor_filter_semua'),
+    ];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -164,7 +246,7 @@ class _CounselorSessionsScreenState extends State<CounselorSessionsScreen> {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Sesi Konseling Klien',
+                    context.tr('konselor_sesi_judul'),
                     style: textTheme.titleLarge?.copyWith(
                       color: AppColors.pureWhite,
                     ),
@@ -228,10 +310,45 @@ class _CounselorSessionsScreenState extends State<CounselorSessionsScreen> {
                                   color: AppColors.forestGreen,
                                 ),
                               )
+                            : _hasError
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.cloud_off_rounded,
+                                        size: 38,
+                                        color: AppColors.forestGreen,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        context.tr('konselor_galat_muat_sesi'),
+                                        textAlign: TextAlign.center,
+                                        style: textTheme.titleMedium,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      OutlinedButton.icon(
+                                        onPressed: () => _loadSessions(),
+                                        icon: const Icon(
+                                          Icons.refresh_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          context.tr('umum_muat_ulang'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
                             : filtered.isEmpty
                             ? Center(
                                 child: Text(
-                                  'Tidak ada sesi pada kategori ini.',
+                                  context.tr('konselor_sesi_kosong'),
                                   style: textTheme.bodyMedium?.copyWith(
                                     color: AppColors.mutedText,
                                   ),
@@ -240,8 +357,11 @@ class _CounselorSessionsScreenState extends State<CounselorSessionsScreen> {
                             : RefreshIndicator(
                                 color: AppColors.forestGreen,
                                 backgroundColor: AppColors.warmIvory,
-                                onRefresh: _loadSessions,
+                                onRefresh: () =>
+                                    _loadSessions(showFullLoader: false),
                                 child: ListView.separated(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
                                   padding: const EdgeInsets.fromLTRB(
                                     24,
                                     6,
@@ -257,6 +377,10 @@ class _CounselorSessionsScreenState extends State<CounselorSessionsScreen> {
                                       booking: booking,
                                       clientProfile:
                                           _clientProfiles[booking.userId],
+                                      unreadMailCount:
+                                          _unreadCountsBySession[booking
+                                              .sessionId] ??
+                                          0,
                                       onTapDetail: () =>
                                           _openClientDetail(booking),
                                       onTapMail: () => _openMail(booking),

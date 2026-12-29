@@ -4,21 +4,25 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/l10n/app_i18n.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/form_validator.dart';
 import '../../models/counseling/counselor_detail.dart';
+import '../../models/counseling/verification_doc.dart';
 import '../../models/user/user_gender.dart';
 import '../../models/user/user_profile.dart';
 import '../../services/profile_service.dart';
-import '../../widgets/inputs/gender_radio_group.dart';
-import '../../widgets/layout/teduh_bottom_action_bar.dart';
+import '../../widgets/dialogs/teduh_confirm_dialog.dart';
 import '../../widgets/dialogs/teduh_loading_overlay.dart';
-import '../../widgets/layout/teduh_scaffold.dart';
-import '../../widgets/layout/teduh_scroll_header.dart';
+import '../../widgets/inputs/gender_radio_group.dart';
 import '../../widgets/inputs/teduh_phone_field.dart';
 import '../../widgets/inputs/teduh_text_field.dart';
+import '../../widgets/layout/teduh_bottom_action_bar.dart';
+import '../../widgets/layout/teduh_scaffold.dart';
+import '../../widgets/layout/teduh_scroll_header.dart';
 import '../../widgets/sections/default_section.dart';
 import 'widgets/avatar_preset_selector.dart';
+import 'widgets/verification_docs_picker_section.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final UserProfile profile;
@@ -49,12 +53,40 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _feeController;
   late final TextEditingController _bioController;
 
+  late final String _initialProfession;
+  late final String _initialSpecialty;
+
   late String _selectedCountryCode;
   late UserGender _selectedGender;
   late String _selectedAvatar;
+  PickedAvatarPhoto? _pendingPickedPhoto;
+  List<VerificationDoc> _existingDocs = [];
+  final List<PendingVerificationDoc> _pendingDocs = [];
   bool _isSaving = false;
 
   bool get _isCounselor => widget.profile.isCounselor;
+
+  bool get _hasCredentialChanged =>
+      _isCounselor &&
+      (_professionController.text.trim() != _initialProfession ||
+          _specialtyController.text.trim() != _initialSpecialty);
+
+  bool get _shouldShowVerificationDocs {
+    if (!_isCounselor) return false;
+    if (_hasCredentialChanged) return true;
+    final status =
+        widget.profile.counselorDetail?.verificationStatus ??
+        CounselorVerificationStatus.unverified;
+    return status != CounselorVerificationStatus.verified;
+  }
+
+  DateTime get _gracePreviewDate {
+    final existingGrace = widget.profile.counselorDetail?.verifiedGraceUntil;
+    if (existingGrace != null && DateTime.now().isBefore(existingGrace)) {
+      return existingGrace.toLocal();
+    }
+    return SupabaseProfileService.endOfCurrentMonthWibUtc().toLocal();
+  }
 
   @override
   void initState() {
@@ -78,11 +110,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _specialtyController = TextEditingController(
       text: _clampInitial(detail?.specialty ?? '', _maxSpecialtyLength),
     );
+    _initialProfession = _professionController.text.trim();
+    _initialSpecialty = _specialtyController.text.trim();
+
     _feeController = TextEditingController(
       text: detail != null ? detail.feePerSession.toString() : '',
     );
     _bioController = TextEditingController(
-      text: _clampInitial(detail?.bio ?? '', _maxBioLength),
+      text: _clampInitial(
+        detail?.bio ?? widget.profile.bio ?? '',
+        _maxBioLength,
+      ),
     );
 
     _selectedGender = widget.profile.gender;
@@ -93,6 +131,55 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _professionController.addListener(_onFormFieldChanged);
     _specialtyController.addListener(_onFormFieldChanged);
     _bioController.addListener(_onFormFieldChanged);
+
+    if (_isCounselor) {
+      _loadExistingVerificationDocs();
+    }
+  }
+
+  Future<void> _loadExistingVerificationDocs() async {
+    try {
+      final docs = await widget.profileService.getVerificationDocs(
+        widget.profile.id,
+      );
+      if (!mounted) return;
+      setState(() => _existingDocs = docs);
+    } catch (e) {
+      debugPrint('EditProfileScreen loadVerificationDocs error: $e');
+    }
+  }
+
+  Future<void> _deleteExistingDoc(VerificationDoc doc) async {
+    final confirmed = await TeduhConfirmDialog.show(
+      context,
+      title: context.tr('verif_dokumen_hapus_judul'),
+      message: context.tr(
+        'verif_dokumen_hapus_pesan',
+        params: {'name': doc.fileName},
+      ),
+      confirmLabel: context.tr('verif_dokumen_hapus_tombol'),
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+
+    setState(() => _isSaving = true);
+    try {
+      await widget.profileService.deleteVerificationDoc(doc);
+      if (!mounted) return;
+      setState(() {
+        _existingDocs.removeWhere((d) => d.id == doc.id);
+        _isSaving = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+    }
   }
 
   String _clampInitial(String value, int maxLength) {
@@ -129,7 +216,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void _onGenderChanged(UserGender newGender) {
     setState(() {
       _selectedGender = newGender;
-      if (!_isCounselor) {
+      final isUsingCustomPhoto =
+          _pendingPickedPhoto != null ||
+          _selectedAvatar.startsWith('http://') ||
+          _selectedAvatar.startsWith('https://');
+
+      if (!_isCounselor && !isUsingCustomPhoto) {
         if (newGender == UserGender.male &&
             !AvatarPresetSelector.malePresets.contains(_selectedAvatar)) {
           _selectedAvatar = AvatarPresetSelector.malePresets.first;
@@ -144,58 +236,102 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _saveChanges() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final credentialChanged = _hasCredentialChanged;
     setState(() => _isSaving = true);
 
-    CounselorDetail? updatedDetail = widget.profile.counselorDetail;
-    if (_isCounselor) {
-      final parsedFee =
-          int.tryParse(_feeController.text.trim()) ??
-          updatedDetail?.feePerSession ??
-          150000;
-      updatedDetail =
-          (updatedDetail ??
-                  CounselorDetail(
-                    userId: widget.profile.id,
-                    professionTitle: 'Konselor',
-                    specialty: '',
-                    bio: '',
-                    feePerSession: parsedFee,
-                  ))
-              .copyWith(
-                professionTitle: _clampTrimmed(
-                  _professionController.text,
-                  _maxProfessionLength,
-                ),
-                specialty: _clampTrimmed(
-                  _specialtyController.text,
-                  _maxSpecialtyLength,
-                ),
-                feePerSession: parsedFee,
-                bio: _clampTrimmed(_bioController.text, _maxBioLength),
-              );
-    }
+    try {
+      String resolvedAvatar = _selectedAvatar;
+      if (_pendingPickedPhoto != null) {
+        resolvedAvatar = await widget.profileService.uploadAvatar(
+          userId: widget.profile.id,
+          bytes: _pendingPickedPhoto!.bytes,
+          fileExt: _pendingPickedPhoto!.fileExt,
+        );
+      }
 
-    final updated = await widget.profileService.updateProfile(
-      widget.profile.copyWith(
-        fullName: _clampTrimmed(_fullNameController.text, _maxFullNameLength),
-        phoneNumber: TeduhPhoneField.formatPhoneNumber(
-          _selectedCountryCode,
-          _clampTrimmed(_phoneController.text, _maxPhoneDigits),
+      CounselorDetail? updatedDetail = widget.profile.counselorDetail;
+      final trimmedBio = _clampTrimmed(_bioController.text, _maxBioLength);
+
+      if (_isCounselor) {
+        final parsedFee =
+            int.tryParse(_feeController.text.trim()) ??
+            updatedDetail?.feePerSession ??
+            150000;
+        updatedDetail =
+            (updatedDetail ??
+                    CounselorDetail(
+                      userId: widget.profile.id,
+                      professionTitle: 'Counselor',
+                      specialty: '',
+                      bio: '',
+                      feePerSession: parsedFee,
+                    ))
+                .copyWith(
+                  professionTitle: _clampTrimmed(
+                    _professionController.text,
+                    _maxProfessionLength,
+                  ),
+                  specialty: _clampTrimmed(
+                    _specialtyController.text,
+                    _maxSpecialtyLength,
+                  ),
+                  feePerSession: parsedFee,
+                  bio: trimmedBio,
+                );
+      }
+
+      final updated = await widget.profileService.updateProfile(
+        widget.profile.copyWith(
+          fullName: _clampTrimmed(_fullNameController.text, _maxFullNameLength),
+          phoneNumber: TeduhPhoneField.formatPhoneNumber(
+            _selectedCountryCode,
+            _clampTrimmed(_phoneController.text, _maxPhoneDigits),
+          ),
+          gender: _selectedGender,
+          avatarAsset: resolvedAvatar,
+          bio: _isCounselor ? trimmedBio : widget.profile.bio,
+          counselorDetail: updatedDetail,
         ),
-        gender: _selectedGender,
-        avatarAsset: _selectedAvatar,
-        counselorDetail: updatedDetail,
-      ),
-    );
+      );
 
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Perubahan profil berhasil disimpan.'),
-        backgroundColor: AppColors.forestGreen,
-      ),
-    );
-    Navigator.pop(context, updated);
+      final bool triggeredVerification =
+          _isCounselor && (credentialChanged || _pendingDocs.isNotEmpty);
+
+      UserProfile resultProfile = updated;
+      if (_isCounselor && _pendingDocs.isNotEmpty) {
+        await widget.profileService.uploadVerificationDocs(
+          counselorId: widget.profile.id,
+          docs: List<PendingVerificationDoc>.from(_pendingDocs),
+        );
+        resultProfile = await widget.profileService.getProfile(
+          widget.profile.id,
+        );
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr(
+              triggeredVerification
+                  ? 'profil_edit_sukses_verif'
+                  : 'profil_edit_sukses',
+            ),
+          ),
+          backgroundColor: AppColors.forestGreen,
+        ),
+      );
+      Navigator.pop(context, resultProfile);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+    }
   }
 
   @override
@@ -204,20 +340,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     return TeduhLoadingOverlay(
       isLoading: _isSaving,
-      message: 'Menyimpan profil...',
+      message: context.tr('profil_edit_menyimpan'),
       child: TeduhScaffold(
         backgroundColor: AppColors.forestGreen,
         useGradient: false,
         safeAreaTop: false,
         bottomActionBar: TeduhBottomActionBar.primary(
-          label: 'Simpan Perubahan',
+          label: context.tr('profil_edit_simpan'),
           isDisabled: _isSaving,
           onPressed: _saveChanges,
         ),
         body: Column(
           children: [
-            const TeduhScrollHeader(
-              title: 'Ubah Profil',
+            TeduhScrollHeader(
+              title: context.tr('profil_edit_judul'),
               scrollProgress: 1.0,
               showBackButton: true,
               initialBackgroundColor: AppColors.forestGreen,
@@ -239,13 +375,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             child: AvatarPresetSelector(
                               selectedGender: _selectedGender,
                               selectedAvatarAsset: _selectedAvatar,
-                              onAvatarSelected: (asset) =>
-                                  setState(() => _selectedAvatar = asset),
+                              previewImageBytes: _pendingPickedPhoto?.bytes,
+                              onAvatarSelected: (asset) => setState(() {
+                                _selectedAvatar = asset;
+                                _pendingPickedPhoto = null;
+                              }),
+                              onPhotoPicked: (picked) => setState(() {
+                                _pendingPickedPhoto = picked;
+                              }),
                             ),
                           ),
                         ),
                         DefaultSection(
-                          title: 'Informasi Pribadi',
+                          title: context.tr('profil_edit_info_pribadi'),
                           titleStyle: textTheme.titleLarge,
                           padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
                           headerSpacing: 14,
@@ -256,21 +398,24 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               _buildLabelWithCounter(
                                 textTheme: textTheme,
                                 label: _isCounselor
-                                    ? 'Nama Lengkap & Gelar'
-                                    : 'Nama Lengkap',
+                                    ? context.tr('profil_edit_nama_gelar')
+                                    : context.tr('auth_label_nama_lengkap'),
                                 currentLength: _fullNameController.text.length,
                                 maxLength: _maxFullNameLength,
                               ),
                               TeduhTextField(
                                 controller: _fullNameController,
                                 hintText: _isCounselor
-                                    ? 'Contoh: Clara Elson, Psikolog'
-                                    : 'Masukkan nama lengkap',
+                                    ? context.tr('profil_edit_hint_nama_gelar')
+                                    : context.tr('auth_hint_nama_lengkap'),
                                 maxLength: _maxFullNameLength,
                                 textCapitalization: TextCapitalization.words,
                                 validator: (val) => _isCounselor
                                     ? ((val == null || val.trim().length < 2)
-                                          ? 'Minimal 2 karakter.'
+                                          ? context.tr(
+                                              'val_min_karakter',
+                                              params: {'min': 2},
+                                            )
                                           : null)
                                     : FormValidator.validateName(
                                         val,
@@ -281,7 +426,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
                               _buildLabelWithCounter(
                                 textTheme: textTheme,
-                                label: 'Nomor Telepon',
+                                label: context.tr('auth_label_telepon'),
                                 currentLength: _phoneController.text.length,
                                 maxLength: _maxPhoneDigits,
                               ),
@@ -294,7 +439,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               ),
                               const SizedBox(height: 14),
 
-                              _buildLabel(textTheme, 'Jenis Kelamin'),
+                              _buildLabel(
+                                textTheme,
+                                context.tr('auth_label_gender'),
+                              ),
                               GenderRadioGroup(
                                 value: _selectedGender,
                                 enabled: !_isSaving,
@@ -307,7 +455,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         // Section Tambahan Khusus Konselor
                         if (_isCounselor)
                           DefaultSection(
-                            title: 'Informasi Praktik',
+                            title: context.tr('profil_edit_info_praktik'),
                             titleStyle: textTheme.titleLarge,
                             padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
                             headerSpacing: 14,
@@ -316,50 +464,76 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               children: [
                                 _buildLabelWithCounter(
                                   textTheme: textTheme,
-                                  label: 'Profesi / Peran',
+                                  label: context.tr('profil_edit_profesi'),
                                   currentLength:
                                       _professionController.text.length,
                                   maxLength: _maxProfessionLength,
                                 ),
                                 TeduhTextField(
                                   controller: _professionController,
-                                  hintText:
-                                      'Contoh: Psikolog, Counselor, Therapist',
+                                  hintText: context.tr(
+                                    'profil_edit_hint_profesi',
+                                  ),
                                   maxLength: _maxProfessionLength,
                                   textCapitalization: TextCapitalization.words,
                                   validator: (v) =>
                                       (v == null || v.trim().isEmpty)
-                                      ? 'Wajib diisi.'
+                                      ? context.tr('val_wajib_diisi')
                                       : null,
                                 ),
                                 const SizedBox(height: 14),
 
                                 _buildLabelWithCounter(
                                   textTheme: textTheme,
-                                  label: 'Spesialisasi',
+                                  label: context.tr('profil_edit_spesialisasi'),
                                   currentLength:
                                       _specialtyController.text.length,
                                   maxLength: _maxSpecialtyLength,
                                 ),
                                 TeduhTextField(
                                   controller: _specialtyController,
-                                  hintText: 'Contoh: Mindfulness Specialist',
+                                  hintText: context.tr(
+                                    'profil_edit_hint_spesialisasi',
+                                  ),
                                   maxLength: _maxSpecialtyLength,
                                   textCapitalization: TextCapitalization.words,
                                   validator: (v) =>
                                       (v == null || v.trim().isEmpty)
-                                      ? 'Wajib diisi.'
+                                      ? context.tr('val_wajib_diisi')
                                       : null,
                                 ),
+
+                                // Tampil saat profesi/spesialisasi diubah, atau selama status konselor belum verified
+                                if (_shouldShowVerificationDocs) ...[
+                                  const SizedBox(height: 14),
+                                  VerificationDocsPickerSection(
+                                    isCurrentlyVerified:
+                                        widget.profile.isVerifiedCounselor,
+                                    graceEndDate: _gracePreviewDate,
+                                    existingDocs: _existingDocs,
+                                    pendingDocs: _pendingDocs,
+                                    isBusy: _isSaving,
+                                    onAddPendingDocs: (docs) => setState(
+                                      () => _pendingDocs.addAll(docs),
+                                    ),
+                                    onRemovePendingDoc: (index) => setState(
+                                      () => _pendingDocs.removeAt(index),
+                                    ),
+                                    onDeleteExistingDoc: _deleteExistingDoc,
+                                  ),
+                                ],
+
                                 const SizedBox(height: 14),
 
                                 _buildLabel(
                                   textTheme,
-                                  'Tarif Default per Sesi (Rp)',
+                                  context.tr('profil_edit_tarif'),
                                 ),
                                 TeduhTextField(
                                   controller: _feeController,
-                                  hintText: 'Contoh: 250000',
+                                  hintText: context.tr(
+                                    'profil_edit_hint_tarif',
+                                  ),
                                   keyboardType: TextInputType.number,
                                   inputFormatters: [
                                     FilteringTextInputFormatter.digitsOnly,
@@ -367,7 +541,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   validator: (v) {
                                     final n = int.tryParse((v ?? '').trim());
                                     if (n == null || n <= 0) {
-                                      return 'Masukkan nominal yang valid.';
+                                      return context.tr(
+                                        'profil_edit_galat_tarif',
+                                      );
                                     }
                                     return null;
                                   },
@@ -376,13 +552,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
                                 _buildLabelWithCounter(
                                   textTheme: textTheme,
-                                  label: 'Bio Singkat',
+                                  label: context.tr('profil_edit_bio'),
                                   currentLength: _bioController.text.length,
                                   maxLength: _maxBioLength,
                                 ),
                                 TeduhTextField(
                                   controller: _bioController,
-                                  hintText: 'Ceritakan pendekatan konseling dan pengalamanmu...',
+                                  hintText: context.tr('profil_edit_hint_bio'),
                                   maxLength: _maxBioLength,
                                   maxLines: 4,
                                   minLines: 3,
@@ -390,7 +566,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                       TextCapitalization.sentences,
                                   validator: (v) =>
                                       (v == null || v.trim().isEmpty)
-                                      ? 'Bio singkat wajib diisi.'
+                                      ? context.tr('profil_edit_galat_bio')
                                       : null,
                                 ),
                               ],

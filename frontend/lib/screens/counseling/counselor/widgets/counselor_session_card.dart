@@ -4,10 +4,12 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/counseling/counseling_booking.dart';
 import '../../../../models/counseling/counseling_session_status.dart';
 import '../../../../models/user/user_profile.dart';
+import '../../../../services/mailbox_service.dart';
 import '../../../../widgets/cards/default_card.dart';
 import '../../../../widgets/display/pill.dart';
 import '../../../../widgets/display/profile_avatar.dart';
@@ -30,6 +32,7 @@ class CounselorSessionReminder {
 class CounselorSessionCard extends StatelessWidget {
   final CounselingBooking booking;
   final UserProfile? clientProfile;
+  final int unreadMailCount;
   final List<CounselorSessionReminder> reminders;
   final VoidCallback onTapDetail;
   final VoidCallback onTapMail;
@@ -38,41 +41,23 @@ class CounselorSessionCard extends StatelessWidget {
     super.key,
     required this.booking,
     this.clientProfile,
+    this.unreadMailCount = 0,
     this.reminders = const [],
     required this.onTapDetail,
     required this.onTapMail,
   });
 
-  (String, Color, Color) _statusBadge(CounselingSessionStatus status) {
-    switch (status) {
-      case CounselingSessionStatus.scheduled:
-        return ('Terjadwal', AppColors.softMint, AppColors.forestGreen);
-      case CounselingSessionStatus.completed:
-        return (
-          'Selesai',
-          const Color(0xFFE9D8A6).withValues(alpha: 0.55),
-          const Color(0xFF7A5C22),
-        );
-      case CounselingSessionStatus.pendingPayment:
-        return (
-          'Menunggu Bayar',
-          AppColors.lightGray.withValues(alpha: 0.6),
-          AppColors.mutedText,
-        );
-      case CounselingSessionStatus.cancelled:
-        return (
-          'Dibatalkan',
-          AppColors.errorRed.withValues(alpha: 0.12),
-          AppColors.errorRed,
-        );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final slot = booking.primaryItem;
-    final (statusLabel, badgeBg, badgeFg) = _statusBadge(booking.status);
+    final status = booking.status;
+    final canOpenMail =
+        status == CounselingSessionStatus.scheduled ||
+        status == CounselingSessionStatus.completed;
+    final sessionLabel = booking.sessionId.startsWith('#')
+        ? booking.sessionId
+        : '#${booking.sessionId}';
 
     return DefaultCard(
       backgroundColor: AppColors.pureWhite,
@@ -96,14 +81,15 @@ class CounselorSessionCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      clientProfile?.fullName ?? 'Klien #${booking.userId}',
+                      clientProfile?.fullName ??
+                          '${context.tr('konselor_klien_label')} #${booking.userId}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.titleMedium?.copyWith(fontSize: 16),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '#${booking.sessionId}',
+                      sessionLabel,
                       style: textTheme.labelSmall?.copyWith(
                         color: AppColors.mutedText,
                       ),
@@ -113,9 +99,9 @@ class CounselorSessionCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Pill(
-                label: statusLabel,
-                backgroundColor: badgeBg,
-                foregroundColor: badgeFg,
+                label: status.localizedLabel(context),
+                backgroundColor: status.backgroundColor,
+                foregroundColor: status.textColor,
                 fontWeight: FontWeight.w700,
               ),
             ],
@@ -165,7 +151,7 @@ class CounselorSessionCard extends StatelessWidget {
 
           const SizedBox(height: 12),
 
-          // Box Tanggal (Atas) & Waktu (Bawah) dengan Teks Lebih Besar
+          // Box Tanggal (Atas) & Waktu (Bawah)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
@@ -229,24 +215,64 @@ class CounselorSessionCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onTapMail,
+                child: OutlinedButton(
+                  onPressed: canOpenMail ? onTapMail : null,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.forestGreen,
-                    side: const BorderSide(color: AppColors.forestGreen),
+                    side: BorderSide(
+                      color: canOpenMail
+                          ? AppColors.forestGreen
+                          : AppColors.forestGreen.withValues(alpha: 0.25),
+                    ),
                     minimumSize: const Size(0, 42),
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(21),
                     ),
                   ),
-                  icon: const Icon(Icons.mail_outline_rounded, size: 17),
-                  label: const Text(
-                    'Pesan',
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13.5),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.mail_outline_rounded, size: 17),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          context.tr('konselor_tombol_pesan'),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13.5),
+                        ),
+                      ),
+                      if (canOpenMail && unreadMailCount > 0) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          constraints: const BoxConstraints(
+                            minWidth: 18,
+                            minHeight: 18,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.errorRed,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            MailboxService.formatUnreadBadge(unreadMailCount),
+                            style: const TextStyle(
+                              color: AppColors.pureWhite,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              height: 1.0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -261,12 +287,12 @@ class CounselorSessionCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(21),
                     ),
                   ),
-                  child: const Text(
-                    'Lihat Klien',
+                  child: Text(
+                    context.tr('konselor_tombol_lihat_klien'),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13.5),
+                    style: const TextStyle(fontSize: 13.5),
                   ),
                 ),
               ),

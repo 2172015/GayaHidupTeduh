@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/config/supabase_config.dart';
+import '../../../core/l10n/app_i18n.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../models/common/app_settings.dart';
 import '../../../services/profile_service.dart';
@@ -14,12 +16,12 @@ import '../../../widgets/sections/default_section.dart';
 
 class CounselorSettingsScreen extends StatefulWidget {
   final String counselorId;
-  final ProfileService profileService;
+  final ProfileService? profileService;
 
   const CounselorSettingsScreen({
     super.key,
-    required this.counselorId,
-    required this.profileService,
+    this.counselorId = '',
+    this.profileService,
   });
 
   @override
@@ -30,14 +32,24 @@ class CounselorSettingsScreen extends StatefulWidget {
 class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
   static const double _collapseDistance = 120.0;
 
+  late final ProfileService _profileService;
   final ScrollController _scrollController = ScrollController();
+
   AppSettings _settings = const AppSettings();
   double _scrollProgress = 0.0;
   bool _isLoading = true;
+  bool _hasError = false;
+
+  String get _effectiveCounselorId {
+    final authId = SupabaseConfig.client.auth.currentUser?.id;
+    if (authId != null && authId.isNotEmpty) return authId;
+    return widget.counselorId.trim();
+  }
 
   @override
   void initState() {
     super.initState();
+    _profileService = widget.profileService ?? SupabaseProfileService();
     _scrollController.addListener(_onScroll);
     _loadSettings();
   }
@@ -61,20 +73,47 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
   }
 
   Future<void> _loadSettings() async {
-    final loaded = await widget.profileService.getSettings(widget.counselorId);
-    if (!mounted) return;
     setState(() {
-      _settings = loaded;
-      _isLoading = false;
+      _isLoading = true;
+      _hasError = false;
     });
+    try {
+      final loaded = await _profileService.getSettings(_effectiveCounselorId);
+      if (!mounted) return;
+      setState(() {
+        _settings = loaded;
+        _isLoading = false;
+        _hasError = false;
+      });
+    } catch (e) {
+      debugPrint('CounselorSettingsScreen load error: $e');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+      });
+    }
   }
 
   Future<void> _saveSettings(AppSettings updated) async {
+    final previous = _settings;
     setState(() => _settings = updated);
-    await widget.profileService.updateSettings(
-      userId: widget.counselorId,
-      settings: updated,
-    );
+    try {
+      await _profileService.updateSettings(
+        userId: _effectiveCounselorId,
+        settings: updated,
+      );
+    } catch (e) {
+      debugPrint('CounselorSettingsScreen save error: $e');
+      if (!mounted) return;
+      setState(() => _settings = previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('pengaturan_galat_simpan')),
+          backgroundColor: AppColors.errorRed,
+        ),
+      );
+    }
   }
 
   @override
@@ -89,7 +128,7 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
       body: Column(
         children: [
           TeduhScrollHeader(
-            title: 'Pengaturan',
+            title: context.tr('pengaturan_judul'),
             scrollProgress: _scrollProgress,
             showBackButton: true,
             initialBackgroundColor: AppColors.forestGreen,
@@ -109,9 +148,11 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
                           scrollProgress: _scrollProgress,
                           child: DefaultHeroSection(
                             backgroundColor: AppColors.forestGreen,
-                            title: 'Pengaturan Konselor',
+                            title: context.tr('konselor_pengaturan_judul'),
                             titleStyle: textTheme.displaySmall,
-                            subtitle: 'Kelola notifikasi sesi klien, komunikasi email, dan bahasa aplikasi',
+                            subtitle: context.tr(
+                              'konselor_pengaturan_subjudul',
+                            ),
                           ),
                         ),
                       ),
@@ -137,12 +178,50 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
                                     ),
                                   ),
                                 )
+                              : _hasError
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 24,
+                                    vertical: 48,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.cloud_off_rounded,
+                                        size: 38,
+                                        color: AppColors.forestGreen,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        context.tr(
+                                          'konselor_pengaturan_galat_muat',
+                                        ),
+                                        textAlign: TextAlign.center,
+                                        style: textTheme.titleMedium,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      OutlinedButton.icon(
+                                        onPressed: _loadSettings,
+                                        icon: const Icon(
+                                          Icons.refresh_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          context.tr('umum_muat_ulang'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
                               : Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     DefaultSection(
-                                      title: 'Notifikasi Praktik',
+                                      title: context.tr(
+                                        'konselor_pengaturan_notif_bagian',
+                                      ),
                                       titleStyle: textTheme.titleLarge,
                                       padding: const EdgeInsets.fromLTRB(
                                         24,
@@ -159,8 +238,12 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
                                           children: [
                                             _buildSwitchTile(
                                               textTheme: textTheme,
-                                              title: 'Notifikasi Mail Klien',
-                                              subtitle: 'Terima pemberitahuan saat klien mengirim pesan baru di Mail',
+                                              title: context.tr(
+                                                'konselor_pengaturan_notif_mail',
+                                              ),
+                                              subtitle: context.tr(
+                                                'konselor_pengaturan_notif_mail_sub',
+                                              ),
                                               value: _settings
                                                   .chatNotificationsEnabled,
                                               onChanged: (val) => _saveSettings(
@@ -176,8 +259,12 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
                                             ),
                                             _buildSwitchTile(
                                               textTheme: textTheme,
-                                              title: 'Pengingat Jadwal Sesi',
-                                              subtitle: 'Pengingat otomatis sebelum sesi konseling dimulai dan saat ada booking baru',
+                                              title: context.tr(
+                                                'konselor_pengaturan_notif_sesi',
+                                              ),
+                                              subtitle: context.tr(
+                                                'konselor_pengaturan_notif_sesi_sub',
+                                              ),
                                               value: _settings
                                                   .reminderNotificationsEnabled,
                                               onChanged: (val) => _saveSettings(
@@ -193,7 +280,9 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
                                     ),
 
                                     DefaultSection(
-                                      title: 'Komunikasi Email',
+                                      title: context.tr(
+                                        'konselor_pengaturan_email_bagian',
+                                      ),
                                       titleStyle: textTheme.titleLarge,
                                       padding: const EdgeInsets.fromLTRB(
                                         24,
@@ -208,8 +297,12 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
                                         padding: const EdgeInsets.all(18),
                                         child: _buildSwitchTile(
                                           textTheme: textTheme,
-                                          title: 'Email Informasi & Pembaruan',
-                                          subtitle: 'Terima pengumuman operasional dan pembaruan fitur konselor via email',
+                                          title: context.tr(
+                                            'konselor_pengaturan_email_info',
+                                          ),
+                                          subtitle: context.tr(
+                                            'konselor_pengaturan_email_info_sub',
+                                          ),
                                           value: _settings.promoEmailsEnabled,
                                           onChanged: (val) => _saveSettings(
                                             _settings.copyWith(
@@ -221,7 +314,9 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
                                     ),
 
                                     DefaultSection(
-                                      title: 'Preferensi Aplikasi',
+                                      title: context.tr(
+                                        'pengaturan_bagian_bahasa',
+                                      ),
                                       titleStyle: textTheme.titleLarge,
                                       padding: const EdgeInsets.fromLTRB(
                                         24,
@@ -233,87 +328,94 @@ class _CounselorSettingsScreenState extends State<CounselorSettingsScreen> {
                                       child: DefaultCard(
                                         backgroundColor: AppColors.pureWhite,
                                         padding: const EdgeInsets.all(18),
-                                        child: Column(
-                                          children: AppLanguage.values.asMap().entries.map((
-                                            entry,
-                                          ) {
-                                            final isLast =
-                                                entry.key ==
-                                                AppLanguage.values.length - 1;
-                                            final lang = entry.value;
-                                            final isSelected =
-                                                _settings.language == lang;
+                                        child: Material(
+                                          color: Colors.transparent,
+                                          child: Column(
+                                            children: AppLanguage.values.asMap().entries.map((
+                                              entry,
+                                            ) {
+                                              final isLast =
+                                                  entry.key ==
+                                                  AppLanguage.values.length - 1;
+                                              final lang = entry.value;
+                                              final isSelected =
+                                                  _settings.language == lang;
 
-                                            return Column(
-                                              children: [
-                                                InkWell(
-                                                  onTap: () => _saveSettings(
-                                                    _settings.copyWith(
-                                                      language: lang,
-                                                    ),
-                                                  ),
-                                                  child: Padding(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          vertical: 6,
+                                              return Column(
+                                                children: [
+                                                  InkWell(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          10,
                                                         ),
-                                                    child: Row(
-                                                      children: [
-                                                        Expanded(
-                                                          child: Column(
-                                                            crossAxisAlignment:
-                                                                CrossAxisAlignment
-                                                                    .start,
-                                                            children: [
-                                                              Text(
-                                                                lang.label,
-                                                                style: textTheme
-                                                                    .bodyMedium
-                                                                    ?.copyWith(
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .w600,
-                                                                    ),
-                                                              ),
-                                                              const SizedBox(
-                                                                height: 2,
-                                                              ),
-                                                              Text(
-                                                                lang.subtitle,
-                                                                style: textTheme
-                                                                    .labelSmall,
-                                                              ),
-                                                            ],
+                                                    onTap: () => _saveSettings(
+                                                      _settings.copyWith(
+                                                        language: lang,
+                                                      ),
+                                                    ),
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            vertical: 6,
                                                           ),
-                                                        ),
-                                                        Icon(
-                                                          isSelected
-                                                              ? Icons
-                                                                    .radio_button_checked_rounded
-                                                              : Icons
-                                                                    .radio_button_off_rounded,
-                                                          color: isSelected
-                                                              ? AppColors
-                                                                    .forestGreen
-                                                              : const Color(
-                                                                  0xFFBDBDBD,
+                                                      child: Row(
+                                                        children: [
+                                                          Expanded(
+                                                            child: Column(
+                                                              crossAxisAlignment:
+                                                                  CrossAxisAlignment
+                                                                      .start,
+                                                              children: [
+                                                                Text(
+                                                                  lang.label,
+                                                                  style: textTheme
+                                                                      .bodyMedium
+                                                                      ?.copyWith(
+                                                                        fontWeight:
+                                                                            FontWeight.w600,
+                                                                      ),
                                                                 ),
-                                                        ),
-                                                      ],
+                                                                const SizedBox(
+                                                                  height: 2,
+                                                                ),
+                                                                Text(
+                                                                  lang.subtitle,
+                                                                  style: textTheme
+                                                                      .labelSmall,
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                          Icon(
+                                                            isSelected
+                                                                ? Icons
+                                                                      .radio_button_checked_rounded
+                                                                : Icons
+                                                                      .radio_button_off_rounded,
+                                                            color: isSelected
+                                                                ? AppColors
+                                                                      .forestGreen
+                                                                : const Color(
+                                                                    0xFFBDBDBD,
+                                                                  ),
+                                                          ),
+                                                        ],
+                                                      ),
                                                     ),
                                                   ),
-                                                ),
-                                                if (!isLast)
-                                                  Divider(
-                                                    height: 16,
-                                                    color: AppColors.forestGreen
-                                                        .withValues(
-                                                          alpha: 0.14,
-                                                        ),
-                                                  ),
-                                              ],
-                                            );
-                                          }).toList(),
+                                                  if (!isLast)
+                                                    Divider(
+                                                      height: 16,
+                                                      color: AppColors
+                                                          .forestGreen
+                                                          .withValues(
+                                                            alpha: 0.14,
+                                                          ),
+                                                    ),
+                                                ],
+                                              );
+                                            }).toList(),
+                                          ),
                                         ),
                                       ),
                                     ),

@@ -129,7 +129,9 @@ class MoodRecord {
           (rawCreatedAt.isNotEmpty
               ? rawCreatedAt
               : parsedCreatedAt.toIso8601String()),
-      userId: (json['profile_id'] ?? json['user_id'] ?? '').toString(),
+      userId:
+          (json['user_data_id'] ?? json['profile_id'] ?? json['user_id'] ?? '')
+              .toString(),
       date: rawDate.isNotEmpty ? DateTime.parse(rawDate) : parsedCreatedAt,
       aiSummary: json['ai_summary']?.toString(),
       details: rawDetails
@@ -146,7 +148,7 @@ class MoodRecord {
   Map<String, dynamic> toJson() {
     return {
       'created_at': moodId,
-      'profile_id': userId,
+      'user_data_id': userId,
       'recorded_date': date.toIso8601String().split('T').first,
       'ai_summary': aiSummary,
     };

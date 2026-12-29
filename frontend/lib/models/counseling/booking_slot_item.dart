@@ -1,5 +1,6 @@
-import 'counselor_detail.dart';
+import '../../core/l10n/app_date_formatter.dart';
 import '../user/user_profile.dart';
+import 'counselor_detail.dart';
 
 class BookingSlotItem {
   final String id;
@@ -15,46 +16,6 @@ class BookingSlotItem {
     required this.timeSlot,
     this.customFee,
   });
-
-  static const List<String> _shortMonths = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-
-  static const List<String> _fullMonths = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-  ];
-
-  static const List<String> _shortWeekdays = [
-    'Sen',
-    'Sel',
-    'Rab',
-    'Kam',
-    'Jum',
-    'Sab',
-    'Min',
-  ];
 
   int get fee => customFee ?? (counselor.counselorDetail?.feePerSession ?? 0);
 
@@ -76,20 +37,16 @@ class BookingSlotItem {
   String get monthYearKey =>
       '${date.year}-${date.month.toString().padLeft(2, '0')}';
 
-  String get formattedFullMonthYear =>
-      '${_fullMonths[date.month - 1]} ${date.year}';
+  String get formattedFullMonthYear => AppDateFormatter.formatMonthYear(date);
 
-  String get formattedSchedule {
-    final dayName = _shortWeekdays[date.weekday - 1];
-    final monthName = _shortMonths[date.month - 1];
-    return '$dayName | $monthName ${date.day}, ${date.year} ($timeSlot)';
-  }
+  String get formattedSchedule =>
+      '${AppDateFormatter.weekdayShort(date.weekday)} | '
+      '${AppDateFormatter.formatShortDate(date)} ($timeSlot)';
 
-  String get formattedShortDateTime {
-    return '${_shortMonths[date.month - 1]} ${date.day}, ${date.year} • $timeSlot';
-  }
+  String get formattedShortDateTime =>
+      '${AppDateFormatter.formatShortDate(date)} • $timeSlot';
 
-  String get formattedDateOnly {
-    return '${_shortWeekdays[date.weekday - 1]}, ${_shortMonths[date.month - 1]} ${date.day}, ${date.year}';
-  }
+  String get formattedDateOnly =>
+      '${AppDateFormatter.weekdayShort(date.weekday)}, '
+      '${AppDateFormatter.formatShortDate(date)}';
 }

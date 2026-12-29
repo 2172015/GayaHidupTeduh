@@ -3,20 +3,16 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../widgets/cards/default_card.dart';
 
-/// Menampilkan kartu status *streak* check-in harian dan tahapan pertumbuhan
-/// Pohon Kehidupan menggunakan [DefaultCard] berlatar `tree_bg2.jpg`.
 class MoodStreakCard extends StatelessWidget {
   static const String _backgroundAsset =
       'assets/images/background/tree_bg2.jpg';
-  static const int _maxStreakTarget = 35;
+  static const int _maxStreakTarget = 30;
 
-  /// Jumlah hari *streak* berturut-turut yang sedang aktif.
   final int streakDays;
-
-  /// Jarak luar (*margin*) di sekeliling kartu.
   final EdgeInsetsGeometry? margin;
 
   const MoodStreakCard({
@@ -25,12 +21,12 @@ class MoodStreakCard extends StatelessWidget {
     this.margin = const EdgeInsets.fromLTRB(24, 18, 24, 6),
   });
 
-  String get _streakStageTitle {
-    if (streakDays <= 0) return 'Mulai Siram Tunasmu Hari Ini';
-    if (streakDays < 7) return 'Tahap 1: Tunas Harapan';
-    if (streakDays < 14) return 'Tahap 2: Pohon Muda';
-    if (streakDays < 21) return 'Tahap 3: Pohon Rindang';
-    return 'Tahap 4: Pohon Bercahaya';
+  String _streakStageKey() {
+    if (streakDays <= 0) return 'mood_streak_mulai';
+    if (streakDays < 3) return 'mood_streak_tahap_1';
+    if (streakDays < 14) return 'mood_streak_tahap_2';
+    if (streakDays < 21) return 'mood_streak_tahap_3';
+    return 'mood_streak_tahap_4';
   }
 
   double get _streakProgress {
@@ -47,7 +43,6 @@ class MoodStreakCard extends StatelessWidget {
       backgroundColor: AppColors.forestGreen,
       child: Stack(
         children: [
-          // Latar Ilustrasi Hutan (tree_bg2.jpg) + Gradasi Keterbacaan Teks
           Positioned.fill(
             child: Stack(
               fit: StackFit.expand,
@@ -76,7 +71,6 @@ class MoodStreakCard extends StatelessWidget {
             ),
           ),
 
-          // Konten Utama Kartu Streak
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
             child: Row(
@@ -113,7 +107,10 @@ class MoodStreakCard extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              '$streakDays Hari Streak',
+                              context.tr(
+                                'mood_streak_hari',
+                                params: {'days': streakDays},
+                              ),
                               style: textTheme.titleMedium?.copyWith(
                                 color: AppColors.pureWhite,
                               ),
@@ -121,7 +118,13 @@ class MoodStreakCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            '$streakDays/$_maxStreakTarget hr',
+                            context.tr(
+                              'mood_streak_progres',
+                              params: {
+                                'current': streakDays,
+                                'target': _maxStreakTarget,
+                              },
+                            ),
                             style: textTheme.labelSmall?.copyWith(
                               fontWeight: FontWeight.w600,
                               color: AppColors.softMint,
@@ -131,7 +134,7 @@ class MoodStreakCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _streakStageTitle,
+                        context.tr(_streakStageKey()),
                         style: textTheme.bodySmall?.copyWith(
                           fontWeight: FontWeight.w500,
                           color: AppColors.offWhite.withValues(alpha: 0.90),

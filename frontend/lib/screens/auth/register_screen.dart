@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/l10n/app_i18n.dart';
 import '../../core/navigation/app_navigator.dart';
@@ -64,14 +65,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void initState() {
     super.initState();
     _authService = widget.authService ?? SupabaseAuthService();
-    _fullNameController.addListener(_onFieldChanged);
-    _usernameController.addListener(_onFieldChanged);
-    _emailController.addListener(_onFieldChanged);
-    _phoneController.addListener(_onFieldChanged);
-  }
-
-  void _onFieldChanged() {
-    if (mounted) setState(() {});
   }
 
   String _clampTrimmed(String value, int maxLength) {
@@ -87,10 +80,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   void dispose() {
-    _fullNameController.removeListener(_onFieldChanged);
-    _usernameController.removeListener(_onFieldChanged);
-    _emailController.removeListener(_onFieldChanged);
-    _phoneController.removeListener(_onFieldChanged);
     _fullNameController.dispose();
     _usernameController.dispose();
     _emailController.dispose();
@@ -132,6 +121,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     try {
       final registeredUser = await _authService.register(draftUser);
+      TextInput.finishAutofillContext(shouldSave: true);
       if (!mounted) return;
       AppNavigator.routeByRole(context, registeredUser);
     } catch (e) {
@@ -162,33 +152,39 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _buildLabelWithCounter({
     required TextTheme textTheme,
     required String label,
-    required int currentLength,
+    required TextEditingController controller,
     required int maxLength,
   }) {
-    final isAtLimit = currentLength >= maxLength;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (_, value, _) {
+        final currentLength = value.text.length;
+        final isAtLimit = currentLength >= maxLength;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: AppColors.forestGreen,
-            ),
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                label,
+                style: textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.forestGreen,
+                ),
+              ),
+              Text(
+                '$currentLength/$maxLength',
+                style: textTheme.labelSmall?.copyWith(
+                  fontSize: 11,
+                  fontWeight: isAtLimit ? FontWeight.w700 : FontWeight.w400,
+                  color: isAtLimit ? AppColors.errorRed : AppColors.mutedText,
+                ),
+              ),
+            ],
           ),
-          Text(
-            '$currentLength/$maxLength',
-            style: textTheme.labelSmall?.copyWith(
-              fontSize: 11,
-              fontWeight: isAtLimit ? FontWeight.w700 : FontWeight.w400,
-              color: isAtLimit ? AppColors.errorRed : AppColors.mutedText,
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -260,303 +256,320 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 horizontal: 28.0,
                 vertical: 16.0,
               ),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Align(
-                      alignment: Alignment.centerRight,
-                      child: LanguageSwitcherChip(),
-                    ),
-                    const SizedBox(height: 8),
-
-                    const TeduhLogo(width: 250),
-                    const SizedBox(height: 24),
-
-                    Text(
-                      context.tr('auth_judul_daftar'),
-                      style: textTheme.headlineMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      context.tr('auth_subjudul_daftar'),
-                      style: textTheme.bodySmall?.copyWith(
-                        color: AppColors.mutedText,
+              child: AutofillGroup(
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Align(
+                        alignment: Alignment.centerRight,
+                        child: LanguageSwitcherChip(),
                       ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 24),
+                      const SizedBox(height: 8),
 
-                    _buildLabelWithCounter(
-                      textTheme: textTheme,
-                      label: context.tr('auth_label_nama_lengkap'),
-                      currentLength: _fullNameController.text.length,
-                      maxLength: _maxFullNameLength,
-                    ),
-                    TeduhTextField(
-                      controller: _fullNameController,
-                      hintText: context.tr('auth_hint_nama_lengkap'),
-                      maxLength: _maxFullNameLength,
-                      textCapitalization: TextCapitalization.words,
-                      validator: (v) => FormValidator.validateName(
-                        v,
-                        maxLength: _maxFullNameLength,
+                      const TeduhLogo(width: 250),
+                      const SizedBox(height: 24),
+
+                      Text(
+                        context.tr('auth_judul_daftar'),
+                        style: textTheme.headlineMedium,
+                        textAlign: TextAlign.center,
                       ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    _buildLabelWithCounter(
-                      textTheme: textTheme,
-                      label: context.tr('auth_label_username'),
-                      currentLength: _usernameController.text.length,
-                      maxLength: _maxUsernameLength,
-                    ),
-                    TeduhTextField(
-                      controller: _usernameController,
-                      hintText: context.tr('auth_hint_username'),
-                      maxLength: _maxUsernameLength,
-                      validator: (v) => FormValidator.validateUsername(
-                        v,
-                        maxLength: _maxUsernameLength,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    _buildLabelWithCounter(
-                      textTheme: textTheme,
-                      label: context.tr('auth_label_email'),
-                      currentLength: _emailController.text.length,
-                      maxLength: _maxEmailLength,
-                    ),
-                    TeduhTextField(
-                      controller: _emailController,
-                      hintText: context.tr('auth_hint_email'),
-                      maxLength: _maxEmailLength,
-                      keyboardType: TextInputType.emailAddress,
-                      validator: (v) => FormValidator.validateEmail(
-                        v,
-                        maxLength: _maxEmailLength,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    _buildLabelWithCounter(
-                      textTheme: textTheme,
-                      label: context.tr('auth_label_telepon'),
-                      currentLength: _phoneController.text.length,
-                      maxLength: _maxPhoneDigits,
-                    ),
-                    TeduhPhoneField(
-                      controller: _phoneController,
-                      maxLength: _maxPhoneDigits,
-                      onCountryCodeChanged: (code) =>
-                          _selectedCountryCode = code,
-                    ),
-                    const SizedBox(height: 14),
-
-                    _buildFieldLabel(
-                      textTheme,
-                      context.tr('auth_label_gender'),
-                    ),
-                    GenderRadioGroup(
-                      value: _selectedGender,
-                      enabled: !_isLoading,
-                      onChanged: (gender) =>
-                          setState(() => _selectedGender = gender),
-                    ),
-                    const SizedBox(height: 14),
-
-                    _buildFieldLabel(textTheme, context.tr('auth_label_sandi')),
-                    TeduhTextField(
-                      controller: _passwordController,
-                      hintText: context.tr('auth_hint_sandi_buat'),
-                      maxLength: _maxPasswordLength,
-                      isPassword: true,
-                      validator: (v) => FormValidator.validatePassword(
-                        v,
-                        maxLength: _maxPasswordLength,
-                      ),
-                    ),
-                    PasswordStrengthChecklist(
-                      passwordController: _passwordController,
-                    ),
-                    const SizedBox(height: 14),
-
-                    _buildFieldLabel(
-                      textTheme,
-                      context.tr('auth_label_konfirmasi_sandi'),
-                    ),
-                    TeduhTextField(
-                      controller: _confirmPasswordController,
-                      hintText: context.tr('auth_hint_konfirmasi_sandi'),
-                      maxLength: _maxPasswordLength,
-                      isPassword: true,
-                      onFieldSubmitted: (_) => _submitRegister(),
-                      validator: (v) => FormValidator.validateConfirmPassword(
-                        v,
-                        _passwordController.text,
-                        maxLength: _maxPasswordLength,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Persetujuan Pengguna
-                    _buildConsentCheckbox(
-                      value: _agreedToTerms,
-                      hasError: termsHasError,
-                      onChanged: (val) => setState(() {
-                        _agreedToTerms = val;
-                        if (_agreedToTerms && _agreedToCounselorAccess) {
-                          _showConsentError = false;
-                        }
-                      }),
-                      label: Text.rich(
-                        TextSpan(
-                          style: textTheme.bodySmall?.copyWith(
-                            color: AppColors.bodyText,
-                            height: 1.4,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: context.tr('auth_persetujuan_sk_awal'),
-                            ),
-                            WidgetSpan(
-                              alignment: PlaceholderAlignment.baseline,
-                              baseline: TextBaseline.alphabetic,
-                              child: GestureDetector(
-                                onTap: widget.onTermsPressed,
-                                child: Text(
-                                  context.tr('auth_syarat_ketentuan'),
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: AppColors.forestGreen,
-                                    fontWeight: FontWeight.w700,
-                                    decoration: TextDecoration.underline,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            TextSpan(
-                              text: context.tr('auth_persetujuan_sk_akhir'),
-                            ),
-                            TextSpan(
-                              text: '*',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: AppColors.errorRed,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-
-                    _buildConsentCheckbox(
-                      value: _agreedToCounselorAccess,
-                      hasError: dataAccessHasError,
-                      onChanged: (val) => setState(() {
-                        _agreedToCounselorAccess = val;
-                        if (_agreedToTerms && _agreedToCounselorAccess) {
-                          _showConsentError = false;
-                        }
-                      }),
-                      label: Text.rich(
-                        TextSpan(
-                          style: textTheme.bodySmall?.copyWith(
-                            color: AppColors.bodyText,
-                            height: 1.4,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: context.tr('auth_persetujuan_konselor'),
-                            ),
-                            TextSpan(
-                              text: '*',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: AppColors.errorRed,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-
-                    _buildConsentCheckbox(
-                      value: _agreedToPromoEmails,
-                      onChanged: (val) =>
-                          setState(() => _agreedToPromoEmails = val),
-                      label: Text(
-                        context.tr('auth_persetujuan_promo'),
+                      const SizedBox(height: 6),
+                      Text(
+                        context.tr('auth_subjudul_daftar'),
                         style: textTheme.bodySmall?.copyWith(
                           color: AppColors.mutedText,
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-
-                    if (termsHasError || dataAccessHasError) ...[
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 4),
-                          child: Text(
-                            context.tr('auth_galat_persetujuan'),
-                            style: textTheme.labelSmall?.copyWith(
-                              color: AppColors.errorRed,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-
-                    if (_errorMessage != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _errorMessage!,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.errorRed,
-                          fontWeight: FontWeight.w600,
                         ),
                         textAlign: TextAlign.center,
                       ),
-                    ],
+                      const SizedBox(height: 24),
 
-                    const SizedBox(height: 22),
-
-                    ElevatedButton(
-                      onPressed: _isLoading ? null : _submitRegister,
-                      child: Text(context.tr('auth_tombol_daftar')),
-                    ),
-                    const SizedBox(height: 16),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          context.tr('auth_sudah_punya_akun'),
-                          style: textTheme.bodySmall,
+                      _buildLabelWithCounter(
+                        textTheme: textTheme,
+                        label: context.tr('auth_label_nama_lengkap'),
+                        controller: _fullNameController,
+                        maxLength: _maxFullNameLength,
+                      ),
+                      TeduhTextField(
+                        controller: _fullNameController,
+                        hintText: context.tr('auth_hint_nama_lengkap'),
+                        maxLength: _maxFullNameLength,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.name],
+                        validator: (v) => FormValidator.validateName(
+                          v,
+                          maxLength: _maxFullNameLength,
                         ),
-                        GestureDetector(
-                          onTap: () => Navigator.pop(context),
-                          child: Text(
-                            context.tr('auth_masuk_disini'),
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildLabelWithCounter(
+                        textTheme: textTheme,
+                        label: context.tr('auth_label_username'),
+                        controller: _usernameController,
+                        maxLength: _maxUsernameLength,
+                      ),
+                      TeduhTextField(
+                        controller: _usernameController,
+                        hintText: context.tr('auth_hint_username'),
+                        maxLength: _maxUsernameLength,
+                        textInputAction: TextInputAction.next,
+                        autocorrect: false,
+                        autofillHints: const [AutofillHints.newUsername],
+                        validator: (v) => FormValidator.validateUsername(
+                          v,
+                          maxLength: _maxUsernameLength,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildLabelWithCounter(
+                        textTheme: textTheme,
+                        label: context.tr('auth_label_email'),
+                        controller: _emailController,
+                        maxLength: _maxEmailLength,
+                      ),
+                      TeduhTextField(
+                        controller: _emailController,
+                        hintText: context.tr('auth_hint_email'),
+                        maxLength: _maxEmailLength,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autocorrect: false,
+                        autofillHints: const [AutofillHints.email],
+                        validator: (v) => FormValidator.validateEmail(
+                          v,
+                          maxLength: _maxEmailLength,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildLabelWithCounter(
+                        textTheme: textTheme,
+                        label: context.tr('auth_label_telepon'),
+                        controller: _phoneController,
+                        maxLength: _maxPhoneDigits,
+                      ),
+                      TeduhPhoneField(
+                        controller: _phoneController,
+                        maxLength: _maxPhoneDigits,
+                        onCountryCodeChanged: (code) =>
+                            _selectedCountryCode = code,
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildFieldLabel(
+                        textTheme,
+                        context.tr('auth_label_gender'),
+                      ),
+                      GenderRadioGroup(
+                        value: _selectedGender,
+                        enabled: !_isLoading,
+                        onChanged: (gender) =>
+                            setState(() => _selectedGender = gender),
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildFieldLabel(
+                        textTheme,
+                        context.tr('auth_label_sandi'),
+                      ),
+                      TeduhTextField(
+                        controller: _passwordController,
+                        hintText: context.tr('auth_hint_sandi_buat'),
+                        maxLength: _maxPasswordLength,
+                        isPassword: true,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.newPassword],
+                        validator: (v) => FormValidator.validatePassword(
+                          v,
+                          maxLength: _maxPasswordLength,
+                        ),
+                      ),
+                      PasswordStrengthChecklist(
+                        passwordController: _passwordController,
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildFieldLabel(
+                        textTheme,
+                        context.tr('auth_label_konfirmasi_sandi'),
+                      ),
+                      TeduhTextField(
+                        controller: _confirmPasswordController,
+                        hintText: context.tr('auth_hint_konfirmasi_sandi'),
+                        maxLength: _maxPasswordLength,
+                        isPassword: true,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.newPassword],
+                        onFieldSubmitted: (_) => _submitRegister(),
+                        validator: (v) => FormValidator.validateConfirmPassword(
+                          v,
+                          _passwordController.text,
+                          maxLength: _maxPasswordLength,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Persetujuan Pengguna
+                      _buildConsentCheckbox(
+                        value: _agreedToTerms,
+                        hasError: termsHasError,
+                        onChanged: (val) => setState(() {
+                          _agreedToTerms = val;
+                          if (_agreedToTerms && _agreedToCounselorAccess) {
+                            _showConsentError = false;
+                          }
+                        }),
+                        label: Text.rich(
+                          TextSpan(
                             style: textTheme.bodySmall?.copyWith(
-                              color: AppColors.forestGreen,
-                              fontWeight: FontWeight.w700,
-                              decoration: TextDecoration.underline,
+                              color: AppColors.bodyText,
+                              height: 1.4,
+                            ),
+                            children: [
+                              TextSpan(
+                                text: context.tr('auth_persetujuan_sk_awal'),
+                              ),
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.baseline,
+                                baseline: TextBaseline.alphabetic,
+                                child: GestureDetector(
+                                  onTap: widget.onTermsPressed,
+                                  child: Text(
+                                    context.tr('auth_syarat_ketentuan'),
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: AppColors.forestGreen,
+                                      fontWeight: FontWeight.w700,
+                                      decoration: TextDecoration.underline,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              TextSpan(
+                                text: context.tr('auth_persetujuan_sk_akhir'),
+                              ),
+                              TextSpan(
+                                text: '*',
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppColors.errorRed,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+
+                      _buildConsentCheckbox(
+                        value: _agreedToCounselorAccess,
+                        hasError: dataAccessHasError,
+                        onChanged: (val) => setState(() {
+                          _agreedToCounselorAccess = val;
+                          if (_agreedToTerms && _agreedToCounselorAccess) {
+                            _showConsentError = false;
+                          }
+                        }),
+                        label: Text.rich(
+                          TextSpan(
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.bodyText,
+                              height: 1.4,
+                            ),
+                            children: [
+                              TextSpan(
+                                text: context.tr('auth_persetujuan_konselor'),
+                              ),
+                              TextSpan(
+                                text: '*',
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppColors.errorRed,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+
+                      _buildConsentCheckbox(
+                        value: _agreedToPromoEmails,
+                        onChanged: (val) =>
+                            setState(() => _agreedToPromoEmails = val),
+                        label: Text(
+                          context.tr('auth_persetujuan_promo'),
+                          style: textTheme.bodySmall?.copyWith(
+                            color: AppColors.mutedText,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+
+                      if (termsHasError || dataAccessHasError) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: Text(
+                              context.tr('auth_galat_persetujuan'),
+                              style: textTheme.labelSmall?.copyWith(
+                                color: AppColors.errorRed,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),
                       ],
-                    ),
-                  ],
+
+                      if (_errorMessage != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _errorMessage!,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: AppColors.errorRed,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+
+                      const SizedBox(height: 22),
+
+                      ElevatedButton(
+                        onPressed: _isLoading ? null : _submitRegister,
+                        child: Text(context.tr('auth_tombol_daftar')),
+                      ),
+                      const SizedBox(height: 16),
+
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            context.tr('auth_sudah_punya_akun'),
+                            style: textTheme.bodySmall,
+                          ),
+                          GestureDetector(
+                            onTap: () => Navigator.pop(context),
+                            child: Text(
+                              context.tr('auth_masuk_disini'),
+                              style: textTheme.bodySmall?.copyWith(
+                                color: AppColors.forestGreen,
+                                fontWeight: FontWeight.w700,
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

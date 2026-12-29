@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_date_formatter.dart';
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/mood/mood_record.dart';
 import '../../../../widgets/display/pill.dart';
@@ -38,12 +40,30 @@ class ClientMoodSection extends DefaultSection {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(record.formattedDate, style: textTheme.titleMedium),
+              Text(
+                AppDateFormatter.formatShortDate(record.date),
+                style: textTheme.titleMedium,
+              ),
               const SizedBox(height: 4),
               Text(
                 dominant != null
-                    ? 'Dominan: ${dominant.scoreLabel} (${dominant.score}/${dominant.dimension.maxScore}) • Rata-rata ${record.overallAverage.toStringAsFixed(1)}/$maxScore'
-                    : 'Rata-rata keseimbangan ${record.overallAverage.toStringAsFixed(1)}/$maxScore',
+                    ? context.tr(
+                        'konselor_mood_dominan',
+                        params: {
+                          'label': dominant.scoreLabel,
+                          'score': dominant.score,
+                          'max': dominant.dimension.maxScore,
+                          'avg': record.overallAverage.toStringAsFixed(1),
+                          'maxScore': maxScore,
+                        },
+                      )
+                    : context.tr(
+                        'konselor_mood_rata',
+                        params: {
+                          'avg': record.overallAverage.toStringAsFixed(1),
+                          'maxScore': maxScore,
+                        },
+                      ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: textTheme.bodySmall?.copyWith(

@@ -1,22 +1,43 @@
-/// Bottom sheet daftar preset jadwal tersimpan milik konselor.
+/// Bottom sheet daftar Grup Jadwal aktif milik konselor (Edit & Hapus).
 library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/l10n/app_i18n.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../models/counseling/counselor_detail.dart';
 import '../../../../models/counseling/counselor_schedule_template.dart';
 import '../../../../services/counseling_service.dart';
 import '../../../../widgets/dialogs/teduh_confirm_dialog.dart';
 
-/// Menampilkan daftar preset tersimpan dan mengembalikan `true` jika ada preset
-/// yang dihapus sehingga kalender perlu dimuat ulang.
-Future<bool> showSavedPresetsSheet(
+class ScheduleGroupSummary {
+  final CounselorScheduleTemplate template;
+  final int openSlotsCount;
+  final int bookedSlotsCount;
+  final int displayPrice;
+
+  const ScheduleGroupSummary({
+    required this.template,
+    required this.openSlotsCount,
+    required this.bookedSlotsCount,
+    required this.displayPrice,
+  });
+}
+
+/// Hasil aksi dari bottom sheet Grup Jadwal.
+class ScheduleGroupsSheetResult {
+  final bool deleted;
+  final CounselorScheduleTemplate? editTemplate;
+
+  const ScheduleGroupsSheetResult({this.deleted = false, this.editTemplate});
+}
+
+Future<ScheduleGroupsSheetResult?> showScheduleGroupsSheet(
   BuildContext context, {
-  required List<CounselorScheduleTemplate> templates,
+  required List<ScheduleGroupSummary> groups,
   required CounselingService counselingService,
-}) async {
-  final changed = await showModalBottomSheet<bool>(
+}) {
+  return showModalBottomSheet<ScheduleGroupsSheetResult>(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.warmIvory,
@@ -44,21 +65,24 @@ Future<bool> showSavedPresetsSheet(
                 ),
               ),
               const SizedBox(height: 16),
-              Text('Preset Jadwal Tersimpan', style: textTheme.titleLarge),
+              Text(
+                sheetCtx.tr('jadwal_grup_judul'),
+                style: textTheme.titleLarge,
+              ),
               const SizedBox(height: 4),
               Text(
-                'Menghapus preset akan menghapus slot terbuka miliknya, namun sesi yang sudah dipesan klien tetap aman.',
+                sheetCtx.tr('jadwal_grup_subjudul'),
                 style: textTheme.bodySmall?.copyWith(
                   color: AppColors.mutedText,
                 ),
               ),
               const SizedBox(height: 16),
-              if (templates.isEmpty)
+              if (groups.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Center(
                     child: Text(
-                      'Belum ada preset tersimpan.',
+                      sheetCtx.tr('jadwal_grup_kosong'),
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppColors.mutedText,
                       ),
@@ -67,13 +91,14 @@ Future<bool> showSavedPresetsSheet(
                 )
               else
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 340),
+                  constraints: const BoxConstraints(maxHeight: 380),
                   child: ListView.separated(
                     shrinkWrap: true,
-                    itemCount: templates.length,
+                    itemCount: groups.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (_, i) {
-                      final tpl = templates[i];
+                      final group = groups[i];
+                      final tpl = group.template;
                       return Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
@@ -95,26 +120,63 @@ Future<bool> showSavedPresetsSheet(
                                     tpl.title,
                                     style: textTheme.titleSmall?.copyWith(
                                       color: AppColors.forestGreen,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    '${tpl.durationMinutes} menit • ${CounselorDetail.formatRupiah(tpl.defaultPrice)} • ${tpl.repeatType.label}',
+                                    '${sheetCtx.tr('jadwal_form_menit', params: {'min': tpl.durationMinutes})} • '
+                                    '${CounselorDetail.formatRupiah(group.displayPrice)} • '
+                                    '${tpl.repeatType.localizedLabel(sheetCtx)}',
                                     style: textTheme.labelSmall?.copyWith(
                                       color: AppColors.mutedText,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    sheetCtx.tr(
+                                      'jadwal_grup_ringkas_slot',
+                                      params: {
+                                        'open': group.openSlotsCount,
+                                        'booked': group.bookedSlotsCount,
+                                      },
+                                    ),
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: AppColors.forestGreen,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             IconButton(
-                              tooltip: 'Hapus Preset',
+                              tooltip: sheetCtx.tr('jadwal_grup_edit_tooltip'),
+                              onPressed: () {
+                                Navigator.pop(
+                                  sheetCtx,
+                                  ScheduleGroupsSheetResult(editTemplate: tpl),
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                color: AppColors.forestGreen,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: sheetCtx.tr('jadwal_grup_hapus_tooltip'),
                               onPressed: () async {
                                 final ok = await TeduhConfirmDialog.show(
                                   sheetCtx,
-                                  title: 'Hapus Preset "${tpl.title}"?',
-                                  message: 'Semua jadwal terbuka dari preset ini akan dihapus. Jadwal yang sudah dipesan klien tidak akan terhapus.',
-                                  confirmLabel: 'Hapus Preset',
+                                  title: sheetCtx.tr(
+                                    'jadwal_grup_hapus_judul',
+                                    params: {'title': tpl.title},
+                                  ),
+                                  message: sheetCtx.tr(
+                                    'jadwal_grup_hapus_pesan',
+                                  ),
+                                  confirmLabel: sheetCtx.tr(
+                                    'jadwal_grup_hapus_tombol',
+                                  ),
                                   isDestructive: true,
                                 );
                                 if (!ok) return;
@@ -122,7 +184,12 @@ Future<bool> showSavedPresetsSheet(
                                   tpl.id,
                                 );
                                 if (!sheetCtx.mounted) return;
-                                Navigator.pop(sheetCtx, true);
+                                Navigator.pop(
+                                  sheetCtx,
+                                  const ScheduleGroupsSheetResult(
+                                    deleted: true,
+                                  ),
+                                );
                               },
                               icon: const Icon(
                                 Icons.delete_outline_rounded,
@@ -141,5 +208,4 @@ Future<bool> showSavedPresetsSheet(
       );
     },
   );
-  return changed == true;
 }

@@ -36,8 +36,12 @@ class TeduhPageHeader extends StatelessWidget {
   /// Menampilkan foto profil melingkar di sisi kanan atas jika bernilai `true`.
   final bool showProfilePicture;
 
-  /// Path aset foto profil yang ditampilkan saat [showProfilePicture] bernilai `true`.
-  final String avatarAsset;
+  /// Path aset atau URL foto profil. Jika `null` saat [isAvatarLoading] bernilai `true`,
+  /// ditampilkan placeholder netral alih-alih avatar default.
+  final String? avatarAsset;
+
+  /// Menandakan data foto profil sedang dimuat dari server.
+  final bool isAvatarLoading;
 
   /// Ukuran diameter foto profil (default `46`).
   final double avatarSize;
@@ -68,7 +72,8 @@ class TeduhPageHeader extends StatelessWidget {
     this.unreadNotificationCount = 0,
     this.onNotificationTap,
     this.showProfilePicture = false,
-    this.avatarAsset = 'assets/images/profilepicture/male_1.jpg',
+    this.avatarAsset,
+    this.isAvatarLoading = false,
     this.avatarSize = 46,
     this.onProfileTap,
     this.iconColor = AppColors.forestGreen,
@@ -128,19 +133,49 @@ class TeduhPageHeader extends StatelessWidget {
                 if (showNotificationButton) _buildNotificationButton(),
                 if (showNotificationButton && showProfilePicture)
                   const SizedBox(width: 6),
-                if (showProfilePicture)
-                  ProfileAvatar(
-                    avatarAsset: avatarAsset,
-                    size: avatarSize,
-                    borderColor: avatarBorderColor ?? AppColors.forestGreen,
-                    onTap:
-                        onProfileTap ?? () => AppNavigator.toProfile(context),
-                  ),
+                if (showProfilePicture) _buildProfileAvatar(context),
               ],
             ),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildProfileAvatar(BuildContext context) {
+    final resolvedBorder = avatarBorderColor ?? AppColors.forestGreen;
+    final hasAvatar = avatarAsset != null && avatarAsset!.trim().isNotEmpty;
+
+    if (isAvatarLoading && !hasAvatar) {
+      return Container(
+        width: avatarSize,
+        height: avatarSize,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: AppColors.pureWhite.withValues(alpha: 0.14),
+          border: Border.all(
+            color: resolvedBorder.withValues(alpha: 0.45),
+            width: 1.5,
+          ),
+        ),
+        child: Center(
+          child: SizedBox(
+            width: avatarSize * 0.36,
+            height: avatarSize * 0.36,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: resolvedBorder.withValues(alpha: 0.9),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ProfileAvatar(
+      avatarAsset: avatarAsset,
+      size: avatarSize,
+      borderColor: resolvedBorder,
+      onTap: onProfileTap ?? () => AppNavigator.toProfile(context),
     );
   }
 
